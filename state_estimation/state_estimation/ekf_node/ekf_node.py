@@ -87,7 +87,7 @@ class EkfNode(Node):
         elif self.model_type == "single_track_model":
             self.model = models.single_track_model(car_config, tire_config, self.Q)
         else:
-            self.get_logger().warn("[EKF Node] Unknown Model provided. Using point-mass motion model instead")
+            self.get_logger().warning("[EKF Node] Unknown Model provided. Using point-mass motion model instead")
             self.model = models.point_mass_model(self.Q)
 
         # Initialize EKF

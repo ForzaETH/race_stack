@@ -609,7 +609,7 @@ class StaticDynamic(Node):
         try:
             tf = self.tf_buffer.lookup_transform('map', self.odom.header.frame_id, rclpy.time.Time())
         except Exception as e:
-            self.get_logger().warn(f"map->{self.odom.header.frame_id} lookup failed: {e}", throttle_duration_sec=1.0)
+            self.get_logger().warning(f"map->{self.odom.header.frame_id} lookup failed: {e}", throttle_duration_sec=1.0)
             return
         t = tf.transform.translation
         q = tf.transform.rotation

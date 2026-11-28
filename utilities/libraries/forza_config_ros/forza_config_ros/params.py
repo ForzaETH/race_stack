@@ -24,7 +24,7 @@ def get_remote_parameter(node, remote_node_name, param_name, default=None):
                     res = future.result()
                     return getattr(res.values[0], type_arr[res.values[0].type])
                 except Exception as e:
-                    node.get_logger().warn('Service call failed %r' % (e,))
+                    node.get_logger().warning('Service call failed %r' % (e,))
                     if default is not None:
                         return default
                     else:

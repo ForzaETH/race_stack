@@ -91,10 +91,10 @@ class OvertakingSectorSlicer(Node):
 
         if matplotlib.get_backend().lower() == 'agg':
             if os.path.exists(os.path.join(self.yaml_dir, 'ot_sectors.yaml')):
-                self.get_logger().warn("No display, keeping the existing ot_sectors.yaml.")
+                self.get_logger().warning("No display, keeping the existing ot_sectors.yaml.")
                 self.sector_pnts = None
             else:
-                self.get_logger().warn("No display, writing a single sector over the whole track.")
+                self.get_logger().warning("No display, writing a single sector over the whole track.")
                 self.sector_pnts = [0, len(s)]
             return
 

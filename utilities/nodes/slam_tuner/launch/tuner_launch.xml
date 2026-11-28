@@ -14,9 +14,9 @@
     <arg name="mapping_bool" default="False"/>
 
     <!-- static transformations -->
-    <node pkg="tf2_ros" exec="static_transform_publisher" name="static_map_to_odom" args="0 0 0 0 0 0 map odom" />
-    <node pkg="tf2_ros" exec="static_transform_publisher" name="static_baselink_to_laser" args="0.27 0 0.11 0 0 0 base_link laser" />
-    <node pkg="tf2_ros" exec="static_transform_publisher" name="static_baselink_to_imu" args="0 .07 0 0.05 0 0 1.5707963 base_link imu" />
+    <node pkg="tf2_ros" exec="static_transform_publisher" name="static_map_to_odom" args="--frame-id map --child-frame-id odom" />
+    <node pkg="tf2_ros" exec="static_transform_publisher" name="static_baselink_to_laser" args="--x 0.27 --z 0.11 --frame-id base_link --child-frame-id laser" />
+    <node pkg="tf2_ros" exec="static_transform_publisher" name="static_baselink_to_imu" args="--y 0.07 --qx 0.05 --qy 0 --qz 0 --qw 1.5707963 --frame-id base_link --child-frame-id imu" />
 
     <!-- launch frenet odom republisher -->
     <group if="$(var frenet)">

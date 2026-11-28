@@ -38,7 +38,7 @@ class OnTrackSysIdNode(Node):
         ])
         self.params = {param.name: param.value for param in p}
         if self.params['equal_tires']:
-            self.get_logger().warn("Using 'equal_tires' is discouraged, it does not work well.")
+            self.get_logger().warning("Using 'equal_tires' is discouraged, it does not work well.")
 
         self.vehicle = load_vehicle(self.racecar_version)
         self.init_tires = load_tires(self.racecar_version, self.floor, self.get_logger().warn)
