@@ -4,7 +4,7 @@ name: race_stack_${USER}
 services:
   race_stack:
     container_name: forzaeth_devcontainer_$USER
-    image: race_stack:humble_$USER
+    image: race_stack:lyrical_$USER
     runtime: ${DOCKER_RUNTIME:-runc}
     network_mode: host
     ipc: host

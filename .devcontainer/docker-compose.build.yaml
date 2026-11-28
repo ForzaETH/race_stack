@@ -9,7 +9,7 @@ services:
         UID: ${HOST_UID} # user id must be saved to an environment variable, can be done with `export UID=$(id -u)`
         GID: ${HOST_GID} # group id must be saved to an environment variable, can be done with `export GID=$(id -g)`
         USE_VIO: ${USE_VIO:-false} # true: build librealsense + basalt_ros into the image 
-        IMAGE: ${BASE_IMAGE:-ros:humble}
+        IMAGE: ${BASE_IMAGE:-ros:lyrical}
         PLATFORM: ${PLATFORM:-x86}
   
   novnc:

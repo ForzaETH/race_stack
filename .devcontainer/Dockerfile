@@ -1,7 +1,8 @@
-ARG IMAGE=ros:humble
+ARG IMAGE=ros:lyrical
 FROM ${IMAGE}
 ARG USE_VIO=false
 ARG PLATFORM=arm
+ENV PIP_BREAK_SYSTEM_PACKAGES=1
 
 SHELL [ "/bin/bash", "-c" ]
 ARG DEBIAN_FRONTEND=noninteractive
@@ -41,23 +42,23 @@ RUN if [[ "$PLATFORM" == "jet" ]]; then \
     fi
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    apt-get update && xargs apt-get install -y < /.install_utils/linux_req.txt
+    apt-get update && sed "s/\${ROS_DISTRO}/${ROS_DISTRO}/g" /.install_utils/linux_req.txt | xargs apt-get install -y
 ADD ./.install_utils/python_req.txt /tmp/.install_utils/python_req.txt
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip3 install --index-url https://pypi.org/simple -r /tmp/.install_utils/python_req.txt || echo "WARNING: pip install of python_req.txt failed, some Python packages may be missing"
+    pip3 install --index-url https://pypi.org/simple -r /tmp/.install_utils/python_req.txt
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/root/.cache/pip \
     apt-get update && apt-get install -y --no-install-recommends build-essential python3-dev && \
-    pip3 install --index-url https://pypi.org/simple "setuptools==58.2.0" wheel "cython<3" && \
-    SETUPTOOLS_USE_DISTUTILS=stdlib \
-    pip3 install --index-url https://pypi.org/simple --no-build-isolation "quadprog~=0.1.11"
+    pip3 install --index-url https://pypi.org/simple "quadprog>=0.1.14" && \
+    pip3 install --index-url https://pypi.org/simple --no-deps "trajectory-planning-helpers~=0.79"
 
 # acados for the MPC controllers (needs the controller/forzaeth_mpc submodule checked out)
 ADD ./controller/forzaeth_mpc/install/install_acados.sh /tmp/install_acados.sh
 RUN --mount=type=cache,target=/root/.cache/pip \
     --mount=type=cache,target=/ccache \
     CCACHE_DIR=/ccache CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache \
+    CMAKE_POLICY_VERSION_MINIMUM=3.5 CFLAGS="-fpermissive" \
     bash /tmp/install_acados.sh /acados && rm /tmp/install_acados.sh && \
     echo /acados/lib > /etc/ld.so.conf.d/acados.conf && ldconfig
 ENV ACADOS_SOURCE_DIR=/acados
@@ -76,6 +77,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 ARG USER
 ARG UID
 ARG GID
+RUN if id ubuntu >/dev/null 2>&1; then userdel -r ubuntu; fi
 RUN useradd -ms /bin/bash -u ${UID} -G sudo ${USER} && groupadd -fg ${GID} ${USER} \
     && echo "${USER} ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
 USER $USER

@@ -4,7 +4,7 @@
 ## Clone Repo
 Be aware to clone the ROS 2 branch!
 ```bash
-git clone -b ros2-humble --recurse-submodules git@github.com:ForzaETH/race_stack.git 
+git clone -b ros2-lyrical --recurse-submodules git@github.com:ForzaETH/race_stack.git 
 cd race_stack
 ```
 
