@@ -7,7 +7,7 @@ sudo chown -R $USER:$USER ~/ws/
 # Install dependencies
 rosdep update &&
     rosdep install --from-paths /home/$USERNAME/ws/src --ignore-src -y \
-        --skip-keys python-transforms3d-pip
+        --skip-keys "python-transforms3d-pip action_tutorials_interfaces"
 
 # Setup race_stack
 bash ~/ws/src/race_stack/.install_utils/f110_sim_setup.sh || echo "Failed to setup f110_sim"

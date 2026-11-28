@@ -29,3 +29,7 @@
 	path = controller/forzaeth_mpc
 	url = https://github.com/ForzaETH/forzaeth_mpc.git
 	branch = main
+[submodule "sensors/transport_drivers"]
+	path = sensors/transport_drivers
+	url = https://github.com/ForzaETH/transport_drivers.git
+	branch = lyrical
