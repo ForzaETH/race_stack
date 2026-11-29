@@ -2,8 +2,12 @@
 ROS 2 wrapper around opponent_tracking: detections in, tracked obstacles out.
 """
 
+import os
+import threading
+
 import numpy as np
 import rclpy
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.time import Time
 from std_msgs.msg import Header
@@ -33,6 +37,8 @@ class OpponentTrackingNode(Node):
         self.track_length: float | None = None        # from the raceline
         self.tracks: list[ot.Track] = []
         self.next_id = 0
+        # Callbacks may overlap with some executors (EventsExecutor): one tracker update at a time
+        self.tracks_lock = threading.Lock()
 
         self.converter: FrenetConverter | None = None
 
@@ -55,7 +61,7 @@ class OpponentTrackingNode(Node):
         self.converter = FrenetConverter(x, y, psi)
         self.wp_s = np.array([w.s_m for w in msg.wpnts])
         self.wp_psi = np.unwrap(psi)
-        self.track_length = float(self.wp_s[-1])
+        self.track_length = float(self.wp_s[-1])    # last: detections_cb only starts once track_length is set
 
     def detections_cb(self, msg: DetectionArray) -> None:
         """One detection message per scan: update all tracks, then publish."""
@@ -66,17 +72,18 @@ class OpponentTrackingNode(Node):
         observations = [ot.Observation(o.s_rear, o.s_front, o.d_left, o.d_right, o.s_center, o.d_center,
                                        length=o.length, width=o.width, heading=o.heading)
                         for o in msg.detections]
-        self.tracks, self.next_id = ot.step_tracks(self.tracks, observations, t, self.track_length, self.next_id,
-                                                   std_s=self.params.meas_std_s, std_d=self.params.meas_std_d,
-                                                   coast_max=self.params.coast_max,
-                                                   merge_length=self.length_max, merge_width=self.width_max,
-                                                   heading_alpha=self.params.heading_alpha,
-                                                   t_static=self.params.static_min_time,
-                                                   static_spread=self.params.static_max_spread,
-                                                   ego=self.ego, t_fast=self.params.static_fast_time,
-                                                   path_half_width=self.params.path_half_width,
-                                                   fast_range=self.params.fast_range)
-        self.publish_tracks(t)
+        with self.tracks_lock:
+            self.tracks, self.next_id = ot.step_tracks(self.tracks, observations, t, self.track_length, self.next_id,
+                                                       std_s=self.params.meas_std_s, std_d=self.params.meas_std_d,
+                                                       coast_max=self.params.coast_max,
+                                                       merge_length=self.length_max, merge_width=self.width_max,
+                                                       heading_alpha=self.params.heading_alpha,
+                                                       t_static=self.params.static_min_time,
+                                                       static_spread=self.params.static_max_spread,
+                                                       ego=self.ego, t_fast=self.params.static_fast_time,
+                                                       path_half_width=self.params.path_half_width,
+                                                       fast_range=self.params.fast_range)
+            self.publish_tracks(t)
 
     def raceline_heading(self, s: float) -> float:
         """Direction of the raceline at track position s [rad]."""
@@ -175,14 +182,32 @@ class OpponentTrackingNode(Node):
         self.markers_pub.publish(viz.track_markers(msg.header, viz_tracks))
 
 
+def make_executor():
+    """
+    EventsExecutor where available (Jazzy and newer): much less Python work per message than the default executor.
+    Falls back to the default on Humble. PERCEPTION_EXECUTOR=single forces the default (for A/B tests).
+    """
+    if os.environ.get("PERCEPTION_EXECUTOR", "events") == "events":
+        try:
+            from rclpy.experimental import EventsExecutor
+            return EventsExecutor()
+        except ImportError:
+            pass
+    return SingleThreadedExecutor()
+
+
 def main(args=None):
     rclpy.init(args=args)
     node = OpponentTrackingNode()
+    executor = make_executor()
+    executor.add_node(node)
+    node.get_logger().info(f"executor: {type(executor).__name__}")
     try:
-        rclpy.spin(node)
+        executor.spin()
     except KeyboardInterrupt:
         pass
     finally:
+        executor.shutdown()
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

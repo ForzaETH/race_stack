@@ -1,8 +1,10 @@
+import os
 import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.time import Time
 from rclpy.duration import Duration
+from rclpy.executors import SingleThreadedExecutor
 from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import Header
 from visualization_msgs.msg import MarkerArray
@@ -60,10 +62,12 @@ class ObstacleDetectionNode(Node):
         right, left = xy[~is_left], xy[is_left]
 
         # Construct the static grid
-        self.grid = od.grid_from_bounds(right, left, self.params.grid_res, self.params.grid_pad)
-        self.track = od.track_mask(self.grid, left, right)
-        self.wdist = od.wall_distance(self.grid, right, left)
-        self.get_logger().info(f"grid {self.grid.width}x{self.grid.height} @ {self.params.grid_res} m")
+        grid = od.grid_from_bounds(right, left, self.params.grid_res, self.params.grid_pad)
+        track = od.track_mask(grid, left, right)
+        wdist = od.wall_distance(grid, right, left)
+        self.track, self.wdist = track, wdist
+        self.grid = grid        # last: scan_cb only starts once grid is set
+        self.get_logger().info(f"grid {grid.width}x{grid.height} @ {self.params.grid_res} m")
 
     def pose(self, target: str, source: str, t: Time) -> np.ndarray:
         return _se2(self.tf_buffer.lookup_transform(target, source, t))
@@ -97,7 +101,7 @@ class ObstacleDetectionNode(Node):
 
         try:
             # There is no odom frame in sim
-            if not self.params.odom_frame:                
+            if not self.params.odom_frame:
                 # Obtain the laser pose directly in map frame
                 start = self.pose_at(self.params.map_frame, frame, t0)
                 end = self.pose_at(self.params.map_frame, frame, t1)
@@ -123,7 +127,7 @@ class ObstacleDetectionNode(Node):
     def scan_cb(self, scan: LaserScan) -> None:
         """
         Detect obstacles in a LiDAR scan:
-        
+
         1. Project valid beams into the map frame, each at its own beam time (motion-compensated)
         2. Break up the scan at range jumps, keeping segments only if all its points are inside the track and clear of
            the walls.
@@ -162,7 +166,7 @@ class ObstacleDetectionNode(Node):
         observations, headings, boxes = [], [], []
         if self.converter is not None:
             ranges = np.asarray(scan.ranges, dtype=float)
-            max_extent=self.params.max_object_extent
+            max_extent = self.params.max_object_extent
             for members in od.group_segments(xy_map, labels, keep):
                 if not od.plausible_group(xy_map, r, members, scan.angle_increment,
                                           face_width=self.params.min_face_width, max_extent=max_extent,
@@ -173,16 +177,16 @@ class ObstacleDetectionNode(Node):
                 main = od.main_segment(labels, members)
                 pts = xy_map[main]
                 sensor = self.lidar_position(poses, dt[main], scan_duration)
-                
+
                 # Get the best fitting heading angle, given the scan and starting from a prior
                 heading = od.closeness_heading(pts, self.box_heading(pts.mean(axis=0)),
                                                search=np.radians(self.params.heading_search_deg))
-                
+
                 # Get an outline of the object that is actually seen
                 rear, front, left, right = od.observe_face(pts, idx[main], r[main], ranges, sensor, heading)
                 sd_all = self.to_frenet(xy_map[members])
                 boxes.append(od.frenet_box(sd_all[:, 0], sd_all[:, 1], self.track_length))
-                
+
                 observations.append((pts.mean(axis=0), rear, front, left, right))
                 headings.append(float(np.arctan2(np.sin(heading), np.cos(heading))))
 
@@ -232,10 +236,10 @@ class ObstacleDetectionNode(Node):
         x = np.array([w.x_m for w in msg.wpnts])
         y = np.array([w.y_m for w in msg.wpnts])
         psi = np.array([w.psi_rad for w in msg.wpnts])
-        self.converter = FrenetConverter(x, y, psi)
         self.wp_s = np.array([w.s_m for w in msg.wpnts])
         self.wp_psi = np.unwrap(psi)
         self.track_length = float(self.wp_s[-1])
+        self.converter = FrenetConverter(x, y, psi)
 
     def box_heading(self, xy: np.ndarray) -> float:
         """Heading prior for the box fit at xy (the raceline direction usually)."""
@@ -251,14 +255,29 @@ class ObstacleDetectionNode(Node):
         return od._se2_compose(map_odom, od._se2_interp(start, end, [alpha])[0])[:2]
 
 
+def make_executor():
+    """EventExecutor: much less Python work per message than the default executor."""
+    if os.environ.get("PERCEPTION_EXECUTOR", "events") == "events":
+        try:
+            from rclpy.experimental import EventsExecutor
+            return EventsExecutor()
+        except ImportError:
+            pass
+    return SingleThreadedExecutor()
+
+
 def main(args=None):
     rclpy.init(args=args)
     node = ObstacleDetectionNode()
+    executor = make_executor()
+    executor.add_node(node)
+    node.get_logger().info(f"executor: {type(executor).__name__}")
     try:
-        rclpy.spin(node)
+        executor.spin()
     except KeyboardInterrupt:
         pass
     finally:
+        executor.shutdown()
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
