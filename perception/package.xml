@@ -3,11 +3,15 @@
 <package format="3">
   <name>perception</name>
   <version>0.0.0</version>
-  <description>LiDAR opponent detection and tracking: scan to car observations, tracked as obstacles in Frenet coordinates</description>
+
+  <description>LiDAR opponent detection and tracking: scan to car observations, tracked as obstacles
+    in Frenet coordinates</description>
+
   <maintainer email="contact@forzaeth.ch">ForzaETH</maintainer>
   <license>MIT</license>
 
-  <!-- Parameter modules are generated from config/*_parameters.yaml at build time and import it at runtime -->
+  <!-- Parameter modules are generated from config/*_parameters.yaml at build time and import it at
+  runtime -->
   <depend>generate_parameter_library_py</depend>
 
   <exec_depend>rclpy</exec_depend>
