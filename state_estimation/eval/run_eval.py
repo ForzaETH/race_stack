@@ -39,7 +39,7 @@ PLAY = ['/scan', '/sensors/imu/raw', '/sensors/core', '/sensors/servo_position_c
 PLAY_VIO = ['/camera/camera/imu', '/camera/camera/infra1/image_rect_raw', '/camera/camera/infra2/image_rect_raw']
 # what gets recorded for the analysis
 RECORD = ['/tf', '/tf_static', '/tracked_pose', '/state_estimation/odom', '/basalt/odom', '/basalt/odomimu',
-          '/odom', '/imu']
+          '/basalt/optical_flow', '/odom', '/imu'] 
 SIZE_WARN_GB = 1.0
 RESULTS = HERE / 'results'
 SETTLE_S = 6.0          # time for the nodes (cartographer pbstream load) before recording / playing
