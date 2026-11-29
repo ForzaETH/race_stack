@@ -121,7 +121,7 @@ class ObstacleDetectionNode(Node):
                 map_odom = _se2(tf)
             return map_odom, start, end
         except TransformException as e:
-            self.get_logger().warn(f"skipping scan: {e}", throttle_duration_sec=1.0)
+            self.get_logger().warning(f"skipping scan: {e}", throttle_duration_sec=1.0)
             return None
 
     def scan_cb(self, scan: LaserScan) -> None:
