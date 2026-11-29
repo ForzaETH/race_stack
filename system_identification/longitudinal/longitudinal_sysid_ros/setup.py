@@ -21,7 +21,6 @@ setup(
     maintainer_email='contact@forzaeth.ch',
     description='Longitudinal identification experiments that command the VESC directly',
     license='MIT',
-    tests_require=['pytest'],
     entry_points={
         'console_scripts': [
             'current_step_node = longitudinal_sysid_ros.current_step_node:main',

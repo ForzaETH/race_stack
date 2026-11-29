@@ -33,5 +33,5 @@ colcon build \
     --packages-skip f110_gym \
     $SYMLINK \
     --continue-on-error \
-    --cmake-args "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" "-DCMAKE_EXPORT_COMPILE_COMMANDS=On" \
+    --cmake-args "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" "-DCMAKE_EXPORT_COMPILE_COMMANDS=On" "--no-warn-unused-cli" \
     -Wall -Wextra -Wpedantic

@@ -16,5 +16,4 @@ setup(
     maintainer_email='contact@forzaeth.ch',
     description='ROS 2 layer of forza_config: car config lookup in stack_master, remote parameters',
     license='MIT',
-    tests_require=['pytest'],
 )

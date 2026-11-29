@@ -21,7 +21,6 @@ setup(
     maintainer_email='contact@forzaeth.ch',
     description='ROS 2 nodes and tools around on_track_sysid',
     license='MIT',
-    tests_require=['pytest'],
     entry_points={
         'console_scripts': [
             'on_track_node = lateral_sysid_ros.on_track_node:main',
