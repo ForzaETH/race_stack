@@ -15,6 +15,7 @@ python3-sklearn
 apt-utils
 net-tools
 joystick
+openssh-client
 ros-${ROS_DISTRO}-asio-cmake-module
 ros-${ROS_DISTRO}-diagnostic-updater
 ros-${ROS_DISTRO}-robot-localization

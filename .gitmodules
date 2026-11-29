@@ -33,3 +33,11 @@
 	path = sensors/transport_drivers
 	url = https://github.com/ForzaETH/transport_drivers.git
 	branch = lyrical
+[submodule "base_system/cartographer"]
+	path = base_system/cartographer
+	url = https://github.com/ForzaETH/cartographer.git
+	branch = lyrical
+[submodule "base_system/cartographer_ros"]
+	path = base_system/cartographer_ros
+	url = https://github.com/ForzaETH/cartographer_ros.git
+	branch = lyrical

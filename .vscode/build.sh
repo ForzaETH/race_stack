@@ -2,6 +2,7 @@
 set -e
 
 source /opt/ros/$ROS_DISTRO/setup.bash
+export MAKEFLAGS="${MAKEFLAGS:--j6}"
 
 if [ $1 = "Debug" ]; then
     BUILD_TYPE=$1
@@ -34,4 +35,5 @@ colcon build \
     $SYMLINK \
     --continue-on-error \
     --cmake-args "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" "-DCMAKE_EXPORT_COMPILE_COMMANDS=On" "--no-warn-unused-cli" \
+    "-DBUILD_TESTING=OFF" "-DCMAKE_CXX_FLAGS=-Wno-psabi" \
     -Wall -Wextra -Wpedantic
