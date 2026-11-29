@@ -168,11 +168,8 @@ class GlobalPlannerNode(Node):
             # pose on the centerline, aligned with it: keeps direction check and left/right bound labeling consistent
             self.initial_position = [centerline_meter_int[min_dist_ind, 0], centerline_meter_int[min_dist_ind, 1],
                                      cent_direction[0]]
-            self.get_logger().info(
-                f"Initial pose projected on the track: {
-                    np.round(
-                        self.initial_position,
-                        3).tolist()}")
+            pose = np.round(self.initial_position, 3).tolist()
+            self.get_logger().info(f"Initial pose projected on the track: {pose}")
         if self.show_plots:
             plt.plot(centerline_meter_int[:, 0], centerline_meter_int[:, 1], 'ko', label='Centerline interpolated')
             plt.plot(centerline_meter_int[min_dist_ind - 1, 0], centerline_meter_int[min_dist_ind - 1, 1], 'ro',
