@@ -9,7 +9,7 @@ Iz: 0.04712
 h_cg: 0.074
 a_max: 9.51
 a_min: -9.51
-v_max: 20.0
+v_max: 15.0
 v_min: -5.0
 
 # Actuator mappings are not used in simulation; values copied from NUC6
