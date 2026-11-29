@@ -7,7 +7,8 @@ from rosidl_runtime_py.convert import message_to_ordereddict
 from rosidl_runtime_py.set_message import set_message_fields
 
 from visualization_msgs.msg import MarkerArray
-from f110_msgs.msg import WpntArray
+from geometry_msgs.msg import Point
+from f110_msgs.msg import WpntArray, TrackBounds
 from std_msgs.msg import String, Float32
 from typing import Tuple, List, Dict
 
@@ -21,7 +22,8 @@ def write_global_waypoints(map_dir: str,
                            global_traj_wpnts_iqp: WpntArray,
                            global_traj_markers_sp: MarkerArray,
                            global_traj_wpnts_sp: WpntArray,
-                           trackbounds_markers: MarkerArray
+                           trackbounds_markers: MarkerArray,
+                           trackbounds: TrackBounds | None = None
                            ) -> None:
     '''
     Writes map information to a JSON file in the specified `map_dir` directory.
@@ -60,6 +62,10 @@ def write_global_waypoints(map_dir: str,
     d['global_traj_markers_sp'] = message_to_ordereddict(global_traj_markers_sp)
     d['global_traj_wpnts_sp'] = message_to_ordereddict(global_traj_wpnts_sp)
     d['trackbounds_markers'] = message_to_ordereddict(trackbounds_markers)
+    
+    # Old maps do not have saved trackbounds
+    if trackbounds is not None:
+        d['trackbounds'] = message_to_ordereddict(trackbounds)
 
     # serialize
     with open(path, 'w') as f:
@@ -130,3 +136,24 @@ def read_global_waypoints(map_dir: str) -> Tuple[
         centerline_markers, centerline_waypoints, \
         global_traj_markers_iqp, global_traj_wpnts_iqp, \
         global_traj_markers_sp, global_traj_wpnts_sp, trackbounds_markers
+
+
+def trackbounds_from_markers(markers: MarkerArray) -> TrackBounds:
+    bounds = TrackBounds()
+    bounds.header.frame_id = 'map'
+    for m in markers.markers:
+        side = bounds.left if m.color.g > 0.9 else bounds.right
+        side.append(Point(x=m.pose.position.x, y=m.pose.position.y))
+    return bounds
+
+
+def read_trackbounds(map_dir: str) -> TrackBounds:
+    with open(os.path.join(map_dir, 'global_waypoints.json'), 'r') as f:
+        d = json.load(f)
+    if 'trackbounds' in d:
+        bounds = TrackBounds()
+        set_message_fields(bounds, d['trackbounds'])
+        return bounds
+    markers = MarkerArray()
+    set_message_fields(markers, d['trackbounds_markers'])
+    return trackbounds_from_markers(markers)

@@ -14,7 +14,7 @@ from stack_master.qos import LATCHED_QOS, LATEST_SENSOR_QOS
 from perception import obstacle_detection as od
 from perception import visualization as viz
 from perception.obstacle_detection_parameters_codegen import obstacle_detection as parameters
-from f110_msgs.msg import WpntArray, Detection, DetectionArray
+from f110_msgs.msg import WpntArray, Detection, DetectionArray, TrackBounds
 from frenet_conversion.frenet_converter import FrenetConverter
 
 
@@ -44,30 +44,38 @@ class ObstacleDetectionNode(Node):
         self.obstacles_pub = self.create_publisher(DetectionArray, "/perception/detections", 10)
         self.markers_pub = self.create_publisher(MarkerArray, "/perception/detections/markers", 10)
 
-        # Obtain trackbounds from the planner's track bounds (TODO: this is hacky)
-        self.create_subscription(MarkerArray, "/trackbounds/markers", self.bounds_cb, LATCHED_QOS)
+        # Track bounds from the global planner. Bags recorded before /trackbounds existed only have the RViz markers
+        self.bounds_from_topic = False
+        self.create_subscription(TrackBounds, "/trackbounds", self.trackbounds_cb, LATCHED_QOS)
+        self.create_subscription(MarkerArray, "/trackbounds/markers", self.bounds_markers_cb, LATCHED_QOS)
         # Newest scan only: if a scan takes longer than the scan period, skip scans instead of processing stale ones
         self.create_subscription(LaserScan, self.params.scan_topic, self.scan_cb, LATEST_SENSOR_QOS)
         self.create_subscription(WpntArray, "/global_waypoints", self.waypoints_cb, LATCHED_QOS)
 
         self.converter: FrenetConverter | None = None
 
-    def bounds_cb(self, msg: MarkerArray) -> None:
-        """Construct the static grid, track mask and wall distance from the planner's trackbounds."""
+    def trackbounds_cb(self, msg: TrackBounds) -> None:
+        self.bounds_from_topic = True
+        right = np.array([[p.x, p.y] for p in msg.right])
+        left = np.array([[p.x, p.y] for p in msg.left])
+        self.set_bounds(right, left, "/trackbounds")
+
+    def bounds_markers_cb(self, msg: MarkerArray) -> None:
+        """Fallback for old bags without /trackbounds: the left bound is the green markers (publish_track_bounds)."""
+        if self.bounds_from_topic:
+            return
         xy = np.array([[m.pose.position.x, m.pose.position.y] for m in msg.markers])
-
-        # TODO: hacky. In the future just get the trackbounds directly from a topic, not inferring them through marker
-        # colours
         is_left = np.array([m.color.g > 0.9 for m in msg.markers])
-        right, left = xy[~is_left], xy[is_left]
+        self.set_bounds(xy[~is_left], xy[is_left], "/trackbounds/markers (fallback)")
 
-        # Construct the static grid
+    def set_bounds(self, right: np.ndarray, left: np.ndarray, source: str) -> None:
+        """Construct the static grid, track mask and wall distance from the planner's track bounds."""
         grid = od.grid_from_bounds(right, left, self.params.grid_res, self.params.grid_pad)
         track = od.track_mask(grid, left, right)
         wdist = od.wall_distance(grid, right, left)
         self.track, self.wdist = track, wdist
         self.grid = grid        # last: scan_cb only starts once grid is set
-        self.get_logger().info(f"grid {grid.width}x{grid.height} @ {self.params.grid_res} m")
+        self.get_logger().info(f"grid {grid.width}x{grid.height} @ {self.params.grid_res} m from {source}")
 
     def pose(self, target: str, source: str, t: Time) -> np.ndarray:
         return _se2(self.tf_buffer.lookup_transform(target, source, t))

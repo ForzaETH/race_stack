@@ -4,30 +4,36 @@ import rclpy
 from stack_master.qos import LATCHED_QOS
 from rclpy.node import Node
 from std_msgs.msg import String, Float32
-from f110_msgs.msg import WpntArray
+from f110_msgs.msg import WpntArray, TrackBounds
 from visualization_msgs.msg import MarkerArray
 
 # the `.` tells Python to look in the current directory at runtime
-from .readwrite_global_waypoints import read_global_waypoints
+from .readwrite_global_waypoints import read_global_waypoints, read_trackbounds
+
 
 class GlobalRepublisher(Node):
     """
     Node for publishing the global waypoints/markers and track bounds markers frequently after they have been calculated
     """
+
     def __init__(self):
-        super().__init__('global_republisher_node', allow_undeclared_parameters=True, automatically_declare_parameters_from_overrides=True)
+        super().__init__(
+            'global_republisher_node',
+            allow_undeclared_parameters=True,
+            automatically_declare_parameters_from_overrides=True)
 
         self.glb_markers = None
         self.glb_wpnts = None
         self.track_bounds = None
         self.publish_markers = self.get_parameter('publish_markers').get_parameter_value().bool_value
 
-
-        #Declare local ros params
+        # Declare local ros params
         self.declare_parameter(name='track_length', value=6.9)
 
         self.glb_wpnts_pub = self.create_publisher(WpntArray, '/global_waypoints', LATCHED_QOS)
         if self.publish_markers:
+            self.trackbounds = None
+            self.trackbounds_pub = self.create_publisher(TrackBounds, '/trackbounds', LATCHED_QOS)
             self.glb_markers_pub = self.create_publisher(MarkerArray, '/global_waypoints/markers', LATCHED_QOS)
             self.vis_track_bnds = self.create_publisher(MarkerArray, '/trackbounds/markers', LATCHED_QOS)
 
@@ -39,7 +45,8 @@ class GlobalRepublisher(Node):
             self.glb_sp_wpnts = None
             self.glb_sp_wpnts_pub = self.create_publisher(WpntArray, '/global_waypoints/shortest_path', LATCHED_QOS)
             if self.publish_markers:
-                self.glb_sp_markers_pub = self.create_publisher(MarkerArray, '/global_waypoints/shortest_path/markers', LATCHED_QOS)
+                self.glb_sp_markers_pub = self.create_publisher(
+                    MarkerArray, '/global_waypoints/shortest_path/markers', LATCHED_QOS)
 
         # centerline
         self.publish_centerline = self.get_parameter('publish_centerline').get_parameter_value().bool_value
@@ -49,7 +56,8 @@ class GlobalRepublisher(Node):
             self.centerline_markers = None
             self.centerline_wpnts_pub = self.create_publisher(WpntArray, '/centerline_waypoints', LATCHED_QOS)
             if self.publish_markers:
-                self.centerline_markers_pub = self.create_publisher(MarkerArray, '/centerline_waypoints/markers', LATCHED_QOS)
+                self.centerline_markers_pub = self.create_publisher(
+                    MarkerArray, '/centerline_waypoints/markers', LATCHED_QOS)
 
         # map infos
         self.map_infos = None
@@ -75,6 +83,8 @@ class GlobalRepublisher(Node):
                     self.centerline_wpnts, self.glb_markers, self.glb_wpnts,
                     self.glb_sp_markers, self.glb_sp_wpnts, self.track_bounds
                 ) = read_global_waypoints(map_dir=map_path)
+                self.trackbounds = read_trackbounds(map_dir=map_path)
+
             except FileNotFoundError:
                 self.get_logger().warn(f"{map_path} param not found. Not publishing")
         else:
@@ -151,7 +161,10 @@ class GlobalRepublisher(Node):
         # Publish lattice
         if self.publish_lattice and self.graph_lattice is not None and hasattr(self, 'lattice_pub'):
             self.lattice_pub.publish(self.graph_lattice)
-
+            
+        # Publish trackbounds
+        if self.trackbounds is not None:
+            self.trackbounds_pub.publish(self.trackbounds)
 
 
 def main(args=None):
@@ -160,6 +173,7 @@ def main(args=None):
     rclpy.spin(republisher)
     republisher.destroy_node()
     rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

@@ -4,7 +4,7 @@ Two nodes, launched by `stack_master/launch/head_to_head_launch.xml` via `launch
 
 | Node | Input | Output |
 |---|---|---|
-| `obstacle_detection` | `/scan`, TF, `/trackbounds/markers`, `/global_waypoints` | `/perception/detections` (`f110_msgs/DetectionArray`, internal) |
+| `obstacle_detection` | `/scan`, TF, `/trackbounds` (`f110_msgs/TrackBounds`; old bags: `/trackbounds/markers`), `/global_waypoints` | `/perception/detections` (`f110_msgs/DetectionArray`, internal) |
 | `opponent_tracking` | `/perception/detections`, `/global_waypoints`, `/car_state/frenet/odom` | `/perception/obstacles` (`f110_msgs/ObstacleArray`) |
 
 The logic lives in `obstacle_detection.py` / `opponent_tracking.py` (pure Python, no ROS), the ROS wrappers in the

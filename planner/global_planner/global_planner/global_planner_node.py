@@ -18,7 +18,7 @@ from ament_index_python.packages import get_package_share_directory
 from visualization_msgs.msg import MarkerArray
 from geometry_msgs.msg import Point
 from std_msgs.msg import Float32
-from f110_msgs.msg import WpntArray
+from f110_msgs.msg import WpntArray, TrackBounds
 
 from .readwrite_global_waypoints import write_global_waypoints
 from global_racetrajectory_optimization.trajectory_optimizer import trajectory_optimizer
@@ -67,6 +67,7 @@ class GlobalPlannerNode(Node):
         self.centerline_waypoints_markers_pub = self.create_publisher(
             MarkerArray, '/centerline_waypoints/markers', LATCHED_QOS)
         self.track_bounds_pub = self.create_publisher(MarkerArray, '/trackbounds/markers', LATCHED_QOS)
+        self.trackbounds_pub = self.create_publisher(TrackBounds, '/trackbounds', LATCHED_QOS)
         self.shortest_path_waypoints_markers_pub = self.create_publisher(
             MarkerArray, '/global_waypoints/shortest_path/markers', LATCHED_QOS)
 
@@ -79,7 +80,8 @@ class GlobalPlannerNode(Node):
                      centerline_waypoints: WpntArray,
                      global_waypoints_sp: WpntArray,
                      shortest_path_waypoints_marker: MarkerArray,
-                     track_bounds_marker: MarkerArray
+                     track_bounds_marker: MarkerArray,
+                     trackbounds: TrackBounds
                      ) -> None:
         """Publishes the global plan as a MarkerArray message."""
 
@@ -87,6 +89,7 @@ class GlobalPlannerNode(Node):
         self.centerline_waypoints_markers_pub.publish(centerline_waypoints_marker)
         self.shortest_path_waypoints_markers_pub.publish(shortest_path_waypoints_marker)
         self.track_bounds_pub.publish(track_bounds_marker)
+        self.trackbounds_pub.publish(trackbounds)
         self.global_waypoints_pub.publish(global_waypoints)
         self.global_waypoints_sp_pub.publish(global_waypoints_sp)
         self.centerline_waypoints_pub.publish(centerline_waypoints)
@@ -249,6 +252,11 @@ class GlobalPlannerNode(Node):
             bound_l_iqp = bound_l_water
 
         bounds_markers = publish_track_bounds(bound_r_iqp, bound_l_iqp, reverse=False)
+        # Same bounds as data (perception uses these, the markers are for RViz)
+        trackbounds = TrackBounds()
+        trackbounds.header.frame_id = 'map'
+        trackbounds.left = [Point(x=float(p[0]), y=float(p[1])) for p in bound_l_iqp]
+        trackbounds.right = [Point(x=float(p[0]), y=float(p[1])) for p in bound_r_iqp]
 
         d_right_iqp, d_left_iqp = dist_to_bounds(trajectory=global_trajectory_iqp,
                                                  bound_r=bound_r_iqp,
@@ -351,7 +359,8 @@ class GlobalPlannerNode(Node):
                           centerline_waypoints=centerline_waypoints,
                           shortest_path_waypoints_marker=global_traj_markers_sp,
                           global_waypoints_sp=global_traj_wpnts_sp,
-                          track_bounds_marker=bounds_markers)
+                          track_bounds_marker=bounds_markers,
+                          trackbounds=trackbounds)
         # Save info into a JSON file
         write_global_waypoints(
             self.map_dir,
@@ -363,7 +372,8 @@ class GlobalPlannerNode(Node):
             global_traj_wpnts_iqp,
             global_traj_markers_sp,
             global_traj_wpnts_sp,
-            bounds_markers
+            bounds_markers,
+            trackbounds=trackbounds
         )
 
 
