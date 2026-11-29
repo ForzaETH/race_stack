@@ -4,7 +4,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.time import Time
 from rclpy.duration import Duration
-from rclpy.executors import SingleThreadedExecutor
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import Header
 from visualization_msgs.msg import MarkerArray
@@ -33,9 +33,10 @@ class ObstacleDetectionNode(Node):
         # Static map built from the track bounds
         self.grid = self.track = self.wdist = None
 
-        # Transforms
+        # Transforms. No spin_thread: its thread would spin this whole node until main() hands it to the executor,
+        # and it keeps the process alive on shutdown with the EventsExecutor. The TF callbacks run in our executor.
         self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self, spin_thread=True)
+        self.tf_listener = TransformListener(self.tf_buffer, self, spin_thread=False)
 
         # Publishers
         self.points_pub = self.create_publisher(PointCloud2, "/perception/candidate_points", 10)
@@ -99,7 +100,7 @@ class ObstacleDetectionNode(Node):
     def laser_poses(self, scan: LaserScan, scan_duration: float):
         """
         Returns:
-            - map_odom (where odom sits in the map (in sim that's just the identity)
+            - map_odom (where odom sits in the map; in sim that's just the identity)
             - odom_laser_start (laser pose in odom of the first beam)
             - odom_laser_end (laser pose in odom of the last beam)
         """
@@ -136,12 +137,15 @@ class ObstacleDetectionNode(Node):
         """
         Detect obstacles in a LiDAR scan:
 
-        1. Project valid beams into the map frame, each at its own beam time (motion-compensated)
-        2. Break up the scan at range jumps, keeping segments only if all its points are inside the track and clear of
-           the walls.
-        3. Merge nearby kept segments into car candidates, dropping those not car-sized.
-        4. Fit a box heading near the raceline heading, and extract a seen outline (rear / front / left / right)
-        5. Publish the kept points and observations as Frenet frame obstacles.
+        1. Take the valid beams, each with its own time within the sweep.
+        2. Break up the scan at range jumps (in the laser frame).
+        3. Project the beams into the map frame, each with the laser pose at its own beam time (motion-compensated).
+        4. Keep a segment only if all its points are inside the track and clear of the walls.
+        5. Group nearby kept segments into objects, dropping those with too few points for their range or larger than
+           max_object_extent (a sanity cap against stray wall chunks, not a size assumption).
+        6. Fit a heading near the raceline heading, and extract the seen outline (rear / front / left / right) and the
+           Frenet bounding box of all points.
+        7. Publish the kept points and the observations as Frenet frame detections.
         """
         if self.grid is None:
             return
@@ -250,7 +254,7 @@ class ObstacleDetectionNode(Node):
         self.converter = FrenetConverter(x, y, psi)
 
     def box_heading(self, xy: np.ndarray) -> float:
-        """Heading prior for the box fit at xy (the raceline direction usually)."""
+        """Heading prior for the box fit at xy (the raceline direction there)."""
         assert self.converter is not None
         sd = np.asarray(self.converter.get_frenet(np.array([xy[0]]), np.array([xy[1]])))
         s = sd[0, 0] % self.track_length
@@ -264,7 +268,10 @@ class ObstacleDetectionNode(Node):
 
 
 def make_executor():
-    """EventExecutor: much less Python work per message than the default executor."""
+    """
+    EventsExecutor where available (Jazzy and newer): much less Python work per message than the default executor.
+    Falls back to the default executor on Humble. PERCEPTION_EXECUTOR=single forces the default (for A/B tests).
+    """
     if os.environ.get("PERCEPTION_EXECUTOR", "events") == "events":
         try:
             from rclpy.experimental import EventsExecutor
@@ -282,7 +289,7 @@ def main(args=None):
     node.get_logger().info(f"executor: {type(executor).__name__}")
     try:
         executor.spin()
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         executor.shutdown()
