@@ -4,9 +4,11 @@ import time
 import yaml
 import rclpy
 from stack_master.qos import LATCHED_QOS
+from stack_master.executors import make_executor
 import numpy as np
 from scipy.spatial.transform import Rotation
 from rclpy.node import Node
+from rclpy.executors import ExternalShutdownException
 from rclpy.client import Client
 from rcl_interfaces.srv import GetParameters
 
@@ -714,5 +716,15 @@ class Controller(Node):
 def main():
     rclpy.init()
     node = Controller()
-    rclpy.spin(node)
-    rclpy.shutdown()
+    executor = make_executor()
+    executor.add_node(node)
+    node.get_logger().info(f"executor: {type(executor).__name__}")
+    try:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
