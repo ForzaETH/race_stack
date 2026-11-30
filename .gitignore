@@ -55,6 +55,7 @@ stack_master/config/*/pacejka/
 .env
 
 /bags/*
+!/bags/record_bag.sh
 
 # state estimation eval results
 state_estimation/eval/results/
