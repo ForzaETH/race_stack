@@ -18,6 +18,9 @@ import subprocess # save map
 from datetime import datetime
 import os
 
+from rclpy.executors import ExternalShutdownException
+from stack_master.executors import make_executor
+
 class LapAnalyser(Node):
     def __init__(self):
         super().__init__('lap_analyser',
@@ -265,6 +268,14 @@ class LapAnalyser(Node):
 def main():
     rclpy.init()
     lap_analyser = LapAnalyser()
-    rclpy.spin(lap_analyser)
-    lap_analyser.destroy_node()
-    rclpy.shutdown()
+    executor = make_executor()
+    executor.add_node(lap_analyser)
+    lap_analyser.get_logger().info(f'executor: {type(executor).__name__}')
+    try:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        executor.shutdown()
+        lap_analyser.destroy_node()
+        rclpy.try_shutdown()
