@@ -13,6 +13,9 @@ from rclpy.time import Time
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Imu
 
+from rclpy.executors import ExternalShutdownException
+from stack_master.executors import make_executor
+
 
 class BasaltToEkf(Node):
 
@@ -162,11 +165,18 @@ class BasaltToEkf(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = BasaltToEkf()
+    executor = make_executor()
+    executor.add_node(node=node)
+    node.get_logger().info(f'executor: {type(executor).__name__}')
     try:
-        rclpy.spin(node)
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
     finally:
+        executor.shutdown()
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':
