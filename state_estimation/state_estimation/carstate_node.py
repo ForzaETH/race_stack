@@ -4,6 +4,9 @@ import tf2_ros
 
 from geometry_msgs.msg import PoseStamped
 
+from rclpy.executors import ExternalShutdownException
+from stack_master.executors import make_executor
+
 
 class Carstate(Node):
     """Publishes the localized car pose (TF map -> base_link) as /car_state/pose.
@@ -36,5 +39,15 @@ class Carstate(Node):
 
 def main():
     rclpy.init()
-    rclpy.spin(Carstate())
-    rclpy.shutdown()
+    node = Carstate()
+    executor = make_executor()
+    executor.add_node(node)
+    node.get_logger().info(f'executor: {type(executor).__name__}')
+    try:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.try_shutdown()
