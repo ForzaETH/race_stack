@@ -17,6 +17,8 @@ from visualization_msgs.msg import Marker, MarkerArray
 from stack_master.parameter_event_handler import ParameterEventHandler
 from local_planner.local_planner_params import LocalPlannerParams
 
+from rclpy.executors import ExternalShutdownException
+from stack_master.executors import make_executor
 
 def time_to_float(time_instant) -> float:
     return time_instant.sec + time_instant.nanosec * 1e-9
@@ -567,12 +569,18 @@ class LocalPlanner(Node):
 
 def main(args=None):
     rclpy.init(args=args)
-
     local_planner = LocalPlanner()
-    rclpy.spin(local_planner)
-
-    local_planner.destroy_node()
-    rclpy.shutdown()
+    executor = make_executor()
+    executor.add_node(local_planner)
+    local_planner.get_logger().info(f'executor: {type(executor).__name__}')
+    try:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        executor.shutdown()
+        local_planner.destroy_node()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":
