@@ -1,5 +1,23 @@
 # Static transforms of BEE1: where the sensors sit relative to base_link (rear axle centre, on the ground).
 # Remeasure after remounting hardware. xyz in metres, rpy in radians (or quat as [x, y, z, w]).
+# Derived from CAD
 transforms:
-  - {parent: base_link, child: laser, xyz: [0.27, 0.0, 0.11], rpy: [0.0, 0.0, 0.0]}
-  - {parent: base_link, child: imu, xyz: [0.07, 0.0, 0.05], rpy: [0.0, 0.0, 1.5707963]}
+  - {
+      parent: base_link,
+      child: laser,
+      xyz: [0.295087, 0.0, 0.7930],
+      rpy: [0.0, 0.0, 0.0],
+    }
+  - {
+      parent: base_link,
+      child: imu,
+      xyz: [0.227083, -0.67799, -5.497],
+      quat: [0.0, 0.0, 0.0],
+    }
+  - {
+      # It's just easier to measure...
+      parent: laser,
+      child: camera_link,
+      xyz: [0.9488, 0.0, -0.63573],
+      rpy: [0.0, 0.174533, 0.0],
+    }
