@@ -9,6 +9,9 @@ import numpy as np
 from tf_transformations import euler_from_quaternion
 from tf2_ros import Buffer, TransformListener
 
+from rclpy.executors import ExternalShutdownException
+from stack_master.executors import make_executor
+
 
 class FrenetOdomRepublisher(Node):
     """Publishes the car state in Frenet coordinates.
@@ -71,6 +74,14 @@ class FrenetOdomRepublisher(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = FrenetOdomRepublisher()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+    executor = make_executor()
+    executor.add_node(node)
+    node.get_logger().info(f'executor: {type(executor).__name__}')
+    try:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.try_shutdown()
