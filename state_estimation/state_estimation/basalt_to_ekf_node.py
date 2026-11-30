@@ -35,6 +35,9 @@ class BasaltToEkf(Node):
 
         # Static extrinsic base_link <- camera_imu, read from TF.
         self.T_base_imu = None
+        self._tf_buffer = tf2_ros.Buffer()
+        self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
+        self._tf_wait_start = None
         self.T_odom_world = None
 
         # Basalt's odometry carries no angular velocity, read from the raw IMU.
@@ -50,29 +53,30 @@ class BasaltToEkf(Node):
             Odometry, input_topic, self._odom_callback, 10)
 
     def _lookup_extrinsic(self, tf_timeout, imu_frame):
-        # lookup_transform() only resolves once the executor spins the TF
-        # subscriptions, so poll with spin_once() during our own timeout
-        # window instead of blocking inside a single call.
-        buffer = tf2_ros.Buffer()
-        tf2_ros.TransformListener(buffer, self)
-        deadline = self.get_clock().now() + Duration(seconds=tf_timeout)
-        last_error = None
-        while self.get_clock().now() < deadline:
-            try:
-                tf_msg = buffer.lookup_transform(
-                    self.base_frame, imu_frame, Time())
-                t = tf_msg.transform.translation
-                q = tf_msg.transform.rotation
-                T = tft.quaternion_matrix([q.x, q.y, q.z, q.w])
-                T[:3, 3] = [t.x, t.y, t.z]
-                return T
-            except tf2_ros.TransformException as e:
-                last_error = e
-                rclpy.spin_once(self, timeout_sec=0.1)
-        self.get_logger().fatal(
-            'BasaltToEkf: extrinsic TF %s<-%s unavailable after %.0fs: %s' %
-            (self.base_frame, imu_frame, tf_timeout, last_error))
-        raise RuntimeError('extrinsic TF lookup failed')
+        """
+        In Lyrical, callbacks must not spin inside a callback. This function is now non-blocking,
+        and the TF subs are spun by the main executor.
+        """
+        now = self.get_clock().now()
+        if self._tf_wait_start is None:
+            self._tf_wait_start = now
+        try:
+            tf_msg = self._tf_buffer.lookup_transform(
+                self.base_frame, imu_frame, Time())
+        except tf2_ros.TransformException as e:  # type: ignore
+            if now - self._tf_wait_start > Duration(seconds=tf_timeout):
+                self.get_logger().fatal(
+                    'BasaltToEkf: extrinsic TF %s<-%s unavailable after %.0fs: %s' %
+                    (self.base_frame, imu_frame, tf_timeout, e))
+                raise RuntimeError('extrinsic TF lookup failed')
+            self.get_logger().warning(
+                'BasaltToEkf: waiting for extrinsic TF', throttle_duration_sec=5.0)
+            return None
+        t = tf_msg.transform.translation
+        q = tf_msg.transform.rotation
+        T = tft.quaternion_matrix([q.x, q.y, q.z, q.w])
+        T[:3, 3] = [t.x, t.y, t.z]
+        return T
 
     def _imu_callback(self, msg):
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
@@ -90,6 +94,8 @@ class BasaltToEkf(Node):
         if self.T_base_imu is None:
             self.T_base_imu = self._lookup_extrinsic(
                 self.tf_timeout, msg.child_frame_id)
+            if self.T_base_imu is None:
+                return
             self.get_logger().info(
                 'BasaltToEkf: Found extrinsic TF %s<-%s' %
                 (self.base_frame, msg.child_frame_id))
@@ -148,7 +154,7 @@ class BasaltToEkf(Node):
         out.pose.covariance[35] = 0.01   # yaw
         out.twist.covariance[0] = 0.05   # vx: same weight as the VESC
         out.twist.covariance[7] = 0.01   # vy
-        out.twist.covariance[35] = 0.001 # vyaw (camera gyro sample)
+        out.twist.covariance[35] = 0.001  # vyaw (camera gyro sample)
 
         self.pub.publish(out)
 

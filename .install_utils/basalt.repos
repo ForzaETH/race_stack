@@ -5,7 +5,7 @@ repositories:
   src/basalt_ros:
     type: git
     url: https://github.com/ForzaETH/basalt_ros.git
-    version: fc5439c151fbf782fadc64d96ee7c4951fb9585f
+    version: a6a9a73e93061cf0696504ce7f626fb3a116ea08
   src/basalt_vio_msgs:
     type: git
     url: https://github.com/berndpfrommer/basalt_vio_msgs.git

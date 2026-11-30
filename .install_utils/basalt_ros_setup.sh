@@ -64,7 +64,11 @@ MEM_JOBS=$(( $(awk '/MemAvailable/ {print $2}' /proc/meminfo) / (2 * 1024 * 1024
 JOBS=$(( MEM_JOBS < $(nproc) ? MEM_JOBS : $(nproc) ))
 JOBS=$(( JOBS > 0 ? JOBS : 1 ))
 echo "Building basalt with $JOBS parallel jobs"
+# -fsigned-char: basalt stores negative ORB pattern offsets in plain char, unsigned on arm64
+# CMAKE_POLICY_VERSION_MINIMUM: Sophus' cmake_minimum_required < 3.5 is rejected by CMake 4 (Lyrical)
+# BUILD_TESTING=OFF: basalt_ros' lint tests need ament_cmake_clang_format, not needed in the image
 MAKEFLAGS="-j$JOBS" colcon build --merge-install --symlink-install --executor sequential \
-    --cmake-args -DCMAKE_CXX_FLAGS="-w" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    --cmake-args -DCMAKE_CXX_FLAGS="-w -fsigned-char" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DBUILD_TESTING=OFF \
     -DCMAKE_DISABLE_FIND_PACKAGE_realsense2=ON \
     -DJUST_INSTALL_CEREAL=ON  # basalt_ros' T265 tool needs a library the trimmed basalt no longer has; cereal's sandbox/docs need Boost
