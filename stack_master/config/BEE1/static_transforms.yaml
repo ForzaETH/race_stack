@@ -12,7 +12,7 @@ transforms:
       parent: base_link,
       child: imu,
       xyz: [0.227083, -0.67799, -5.497],
-      quat: [0.0, 0.0, 0.0],
+      rpy: [0.0, 0.0, 0.0],
     }
   - {
       # It's just easier to measure...
