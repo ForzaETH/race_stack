@@ -17,6 +17,9 @@ from typing import List, Any, Tuple
 from scipy.interpolate import InterpolatedUnivariateSpline as Spline
 from frenet_conversion.frenet_converter import FrenetConverter
 
+from rclpy.executors import ExternalShutdownException
+from stack_master.executors import make_executor
+
 class ObstacleSpliner(Node):
     """
     This class implements a ROS node that performs splining around obstacles.
@@ -633,6 +636,14 @@ class ObstacleSpliner(Node):
 def main(args=None):
     rclpy.init(args=args)
     spline_planner = ObstacleSpliner()
-    rclpy.spin(spline_planner)
-    spline_planner.destroy_node()
-    rclpy.shutdown()
+    executor = make_executor()
+    executor.add_node(spline_planner)
+    spline_planner.get_logger().info(f'executor: {type(executor).__name__}')
+    try:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        executor.shutdown()
+        spline_planner.destroy_node()
+        rclpy.try_shutdown()
