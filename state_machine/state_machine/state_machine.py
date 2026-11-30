@@ -19,6 +19,9 @@ from state_machine.state_types import StateType
 from stack_master.parameter_event_handler import ParameterEventHandler
 from state_machine.state_machine_params import StateMachineParams
 
+from rclpy.executors import ExternalShutdownException
+from stack_master.executors import make_executor
+
 def time_to_float(time_instant: Time):
     return time_instant.sec + time_instant.nanosec * 1e-9
 
@@ -407,13 +410,18 @@ class StateMachine(Node):
 # defined as entry point in setup.py:
 def main(args=None):
     rclpy.init(args=args)
-
     state_machine = StateMachine()
-
-    rclpy.spin(state_machine)
-
-    state_machine.destroy_node()
-    rclpy.shutdown()
+    executor = make_executor()
+    executor.add_node(state_machine)
+    state_machine.get_logger().info(f'executor: {type(executor).__name__}')
+    try:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        executor.shutdown()
+        state_machine.destroy_node()
+        rclpy.try_shutdown()
     
 if __name__ == '__main__':
     main()
