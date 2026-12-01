@@ -5,19 +5,19 @@ transforms:
   - {
       parent: base_link,
       child: laser,
-      xyz: [0.295087, 0.0, 0.7930],
+      xyz: [0.295087, 0.0, 0.1283],
       rpy: [0.0, 0.0, 0.0],
     }
   - {
       parent: base_link,
       child: imu,
-      xyz: [0.227083, -0.67799, -5.497],
+      xyz: [0.227083, -0.067799, 0.043503],
       rpy: [0.0, 0.0, 0.0],
     }
   - {
       # It's just easier to measure...
       parent: laser,
       child: camera_link,
-      xyz: [0.9488, 0.0, -0.63573],
-      rpy: [0.0, 0.174533, 0.0],
+      xyz: [0.09488, 0.0, -0.063573],
+      rpy: [0.0, -0.174533, 0.0],
     }
