@@ -7,11 +7,15 @@ Per scan:
     - segment_scan      split the scan at range jumps
     - beams_to_map      map frame, laser pose interpolated per beam
     - candidate_mask    point is on track clear of the walls
-    - accept_segments   keep a segment only if all if its points pass
+    - accept_segments   keep a segment only if all of its points pass
+    - group_segments    combine nearby kept segments into objects (plausible_group drops implausible ones)
+    - closeness_heading heading of the object from an L-shape fit
+    - observe_face      what of the object's outline is actually seen
+    - frenet_box        bounding box of all the object's points
 
 
 False positives are the worst failures (as detecting an obstacle when there is none can
-cause a behavioural error). Hence this code can handle walls which are deviated.
+cause a behavioural error). Hence this code can handle walls which were moved slightly.
 """
 
 from dataclasses import dataclass
@@ -41,7 +45,7 @@ class Grid:
 
 
 def grid_from_bounds(right, left, res, pad) -> Grid:
-    """Construct Grid covering all the wall points from the d_left and d_right of the waypoints."""
+    """Construct Grid covering all the wall points of the planner's track bounds."""
     pts = np.vstack((right, left))
 
     # Construct the tightest rectangle encompassing all wall points
@@ -71,7 +75,7 @@ def _area(xy) -> float:
 
 
 def track_mask(grid: Grid, left, right) -> np.ndarray:
-    """Construct an binary occupancy grid of the driveable track."""
+    """Construct a binary occupancy grid of the driveable track."""
 
     # Determine the outer and inner boundaries by comparing the areas of both polygons
     outer, inner = (right, left) if _area(right) > _area(left) else (left, right)
@@ -152,7 +156,7 @@ def beams_to_map(xy, dt, scan_duration, map_odom, odom_laser_start, odom_laser_e
     # One laser pose per beam (per-beam motion correction)
     odom_laser = _se2_interp(odom_laser_start, odom_laser_end, alpha)
 
-    # Chain map→odom and odom→laser to obtain map→laser per beam. Then apply the transfrom on each beam.
+    # Chain map→odom and odom→laser to obtain map→laser per beam. Then apply the transform on each beam.
     return _se2_apply(_se2_compose(map_odom, odom_laser), xy)
 
 
@@ -186,7 +190,7 @@ def accept_segments(labels, point_ok) -> np.ndarray:
     if len(labels) == 0:
         return np.zeros(0, bool)  # no points, nothing to keep
 
-    # There are labels.max() + labels
+    # One flag per segment (labels run from 0 to labels.max())
     bad = np.zeros(labels.max() + 1, bool)
 
     # Segment is bad if any point is bad. Strictness reduces false positives, at the cost of some detection rate
@@ -203,7 +207,7 @@ def group_segments(xy_map, labels, keep, max_gap=0.25) -> list[np.ndarray]:
         merged = False
         for i, group in enumerate(groups):
 
-            # Smallest disance between any point of this segment and any point in the group
+            # Smallest distance between any point of this segment and any point in the group
             gap = np.linalg.norm(xy_map[members][:, None, :] - xy_map[group][None, :, :], axis=2).min()
 
             # Group segments closer than max_gap
@@ -216,16 +220,20 @@ def group_segments(xy_map, labels, keep, max_gap=0.25) -> list[np.ndarray]:
     return groups
 
 
-def plausible_group(xy_map, r, members, angle_inc, face_width=0.30, frac=0.3, min_pts=4, max_extent=0.75) -> bool:
-    """True if a group could be a car-sized obstacle."""
+def plausible_group(xy_map, r, members, angle_inc, face_width=0.12, frac=0.5, min_pts=4, max_extent=3.0) -> bool:
+    """
+    True if a group could be an obstacle: enough points for the smallest face an opponent shows (rules LiDAR box),
+    and not larger than max_extent (a sanity cap against stray wall chunks, any object below it passes).
+    """
+
     rng = np.median(r[members])
 
-    # Beams a car-wide face would cover at this range; require a fraction of them
+    # Beams the smallest opponent face (rules LiDAR box) would cover at this range; require a fraction of them
     expected = face_width / (rng * angle_inc)
     if len(members) < max(min_pts, frac * expected):
         return False
 
-    # Bounding-box diagonal must fit a car
+    # Bounding-box diagonal below the sanity cap (max_extent)
     pts = xy_map[members]
     extent = np.linalg.norm(pts.max(axis=0) - pts.min(axis=0))
     return bool(extent <= max_extent)
@@ -260,7 +268,7 @@ def closeness_heading(pts, prior, search=np.radians(30), step=np.radians(1), d0=
     du = np.minimum(u - u.min(axis=0), u.max(axis=0) - u)
     dv = np.minimum(v - v.min(axis=0), v.max(axis=0) - v)
 
-    # Each point is weighted by the edge its closest to
+    # Each point is weighted by how close it is to its closest edge
     d = np.maximum(np.minimum(du, dv), d0)
     score = np.mean(1.0 / d, axis=0) * d0 - prior_weight * ((thetas - prior) / search) ** 2
 
@@ -276,26 +284,28 @@ def end_is_real(ranges, beam, direction, r_end, tol=0.10, max_look=3) -> bool:
     n = len(ranges)
     for k in range(1, max_look + 1):
         j = beam + direction * k
-        
+
         # End of the scan: the object may continue outside the field of view -> not a real edge
         if j < 0 or j >= n:
             return False
-        
+
         rj = ranges[j]
-        
+
         # Skip dropped beams
         if not np.isfinite(rj) or rj < 0.02:
             continue
-        
+
         # Background farther away => real edge. Nearer => occluded
         return rj > r_end - tol
 
     return True
 
+
 def main_segment(labels, members) -> np.ndarray:
     """The largest contiguous segment of a group."""
     segments, counts = np.unique(labels[members], return_counts=True)
     return members[labels[members] == segments[np.argmax(counts)]]
+
 
 def observe_face(pts, beams, r, ranges, sensor, theta, face_depth=0.05, edge_tol=0.03):
     """
@@ -313,8 +323,8 @@ def observe_face(pts, beams, r, ranges, sensor, theta, face_depth=0.05, edge_tol
     u, v = pts @ fwd, pts @ lft
     su, sv = sensor @ fwd, sensor @ lft
     umin, umax, vmin, vmax = u.min(), u.max(), v.min(), v.max()
-    
-     # Is each angular end of the segment (first / last beam) a real edge, or cut off by an occluder?
+
+    # Is each angular end of the segment (first / last beam) a real edge, or cut off by an occluder?
     i0, i1 = np.argmin(beams), np.argmax(beams)
     real0 = end_is_real(ranges, beams[i0], -1, r[i0])
     real1 = end_is_real(ranges, beams[i1], +1, r[i1])
@@ -327,7 +337,7 @@ def observe_face(pts, beams, r, ranges, sensor, theta, face_depth=0.05, edge_tol
         return True
 
     u_rear = u_front = v_left = v_right = np.nan
-    
+
     # The sensor is behind / ahead of all points: we look at the rear / front face
     behind, ahead = su < umin, su > umax
     if behind or ahead:
@@ -354,7 +364,7 @@ def observe_face(pts, beams, r, ranges, sensor, theta, face_depth=0.05, edge_tol
             v_left = vmax
         elif sv < vmin:
             v_right = vmin
-            
+
     # Back to map points. Lateral position for rear / front: face centre if both edges seen
     v_c = 0.5 * (v_left + v_right) if np.isfinite(v_left) and np.isfinite(v_right) else np.median(v)
     u_ref = u_rear if np.isfinite(u_rear) else (u_front if np.isfinite(u_front) else np.median(u))
@@ -364,14 +374,14 @@ def observe_face(pts, beams, r, ranges, sensor, theta, face_depth=0.05, edge_tol
 
     return point(u_rear, v_c), point(u_front, v_c), point(u_ref, v_left), point(u_ref, v_right)
 
+
 def frenet_box(s, d, track_length) -> tuple[float, float, float, float]:
     """Bounding box of points in Frenet coordinates. Returns (s_mid, d_mid, length along s, width along d)."""
-    
+
     ref = s[0]
     ds = (s - ref + track_length / 2) % track_length - track_length / 2
     lo, hi = ds.min(), ds.max()
-    
+
     s_mid = (ref + (lo + hi) / 2) % track_length
     d_mid = (d.min() + d.max()) / 2
     return float(s_mid), float(d_mid), float(hi - lo), float(d.max() - d.min())
-

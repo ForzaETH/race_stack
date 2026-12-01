@@ -1,8 +1,10 @@
+import os
 import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.time import Time
 from rclpy.duration import Duration
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import Header
 from visualization_msgs.msg import MarkerArray
@@ -12,7 +14,7 @@ from stack_master.qos import LATCHED_QOS, LATEST_SENSOR_QOS
 from perception import obstacle_detection as od
 from perception import visualization as viz
 from perception.obstacle_detection_parameters_codegen import obstacle_detection as parameters
-from f110_msgs.msg import WpntArray, Detection, DetectionArray
+from f110_msgs.msg import WpntArray, Detection, DetectionArray, TrackBounds
 from frenet_conversion.frenet_converter import FrenetConverter
 
 
@@ -31,9 +33,10 @@ class ObstacleDetectionNode(Node):
         # Static map built from the track bounds
         self.grid = self.track = self.wdist = None
 
-        # Transforms
+        # Transforms. No spin_thread: its thread would spin this whole node until main() hands it to the executor,
+        # and it keeps the process alive on shutdown with the EventsExecutor. The TF callbacks run in our executor.
         self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self, spin_thread=True)
+        self.tf_listener = TransformListener(self.tf_buffer, self, spin_thread=False)
 
         # Publishers
         self.points_pub = self.create_publisher(PointCloud2, "/perception/candidate_points", 10)
@@ -42,28 +45,38 @@ class ObstacleDetectionNode(Node):
         self.obstacles_pub = self.create_publisher(DetectionArray, "/perception/detections", 10)
         self.markers_pub = self.create_publisher(MarkerArray, "/perception/detections/markers", 10)
 
-        # Obtain trackbounds from the planner's track bounds (TODO: this is hacky)
-        self.create_subscription(MarkerArray, "/trackbounds/markers", self.bounds_cb, LATCHED_QOS)
+        # Track bounds from the global planner. Bags recorded before /trackbounds existed only have the RViz markers
+        self.bounds_from_topic = False
+        self.create_subscription(TrackBounds, "/trackbounds", self.trackbounds_cb, LATCHED_QOS)
+        self.create_subscription(MarkerArray, "/trackbounds/markers", self.bounds_markers_cb, LATCHED_QOS)
         # Newest scan only: if a scan takes longer than the scan period, skip scans instead of processing stale ones
         self.create_subscription(LaserScan, self.params.scan_topic, self.scan_cb, LATEST_SENSOR_QOS)
         self.create_subscription(WpntArray, "/global_waypoints", self.waypoints_cb, LATCHED_QOS)
 
         self.converter: FrenetConverter | None = None
 
-    def bounds_cb(self, msg: MarkerArray) -> None:
-        """Construct the static grid, track mask and wall distance from the planner's trackbounds."""
+    def trackbounds_cb(self, msg: TrackBounds) -> None:
+        self.bounds_from_topic = True
+        right = np.array([[p.x, p.y] for p in msg.right])
+        left = np.array([[p.x, p.y] for p in msg.left])
+        self.set_bounds(right, left, "/trackbounds")
+
+    def bounds_markers_cb(self, msg: MarkerArray) -> None:
+        """Fallback for old bags without /trackbounds: the left bound is the green markers (publish_track_bounds)."""
+        if self.bounds_from_topic:
+            return
         xy = np.array([[m.pose.position.x, m.pose.position.y] for m in msg.markers])
-
-        # TODO: hacky. In the future just get the trackbounds directly from a topic, not inferring them through marker
-        # colours
         is_left = np.array([m.color.g > 0.9 for m in msg.markers])
-        right, left = xy[~is_left], xy[is_left]
+        self.set_bounds(xy[~is_left], xy[is_left], "/trackbounds/markers (fallback)")
 
-        # Construct the static grid
-        self.grid = od.grid_from_bounds(right, left, self.params.grid_res, self.params.grid_pad)
-        self.track = od.track_mask(self.grid, left, right)
-        self.wdist = od.wall_distance(self.grid, right, left)
-        self.get_logger().info(f"grid {self.grid.width}x{self.grid.height} @ {self.params.grid_res} m")
+    def set_bounds(self, right: np.ndarray, left: np.ndarray, source: str) -> None:
+        """Construct the static grid, track mask and wall distance from the planner's track bounds."""
+        grid = od.grid_from_bounds(right, left, self.params.grid_res, self.params.grid_pad)
+        track = od.track_mask(grid, left, right)
+        wdist = od.wall_distance(grid, right, left)
+        self.track, self.wdist = track, wdist
+        self.grid = grid        # last: scan_cb only starts once grid is set
+        self.get_logger().info(f"grid {grid.width}x{grid.height} @ {self.params.grid_res} m from {source}")
 
     def pose(self, target: str, source: str, t: Time) -> np.ndarray:
         return _se2(self.tf_buffer.lookup_transform(target, source, t))
@@ -87,7 +100,7 @@ class ObstacleDetectionNode(Node):
     def laser_poses(self, scan: LaserScan, scan_duration: float):
         """
         Returns:
-            - map_odom (where odom sits in the map (in sim that's just the identity)
+            - map_odom (where odom sits in the map; in sim that's just the identity)
             - odom_laser_start (laser pose in odom of the first beam)
             - odom_laser_end (laser pose in odom of the last beam)
         """
@@ -97,7 +110,7 @@ class ObstacleDetectionNode(Node):
 
         try:
             # There is no odom frame in sim
-            if not self.params.odom_frame:                
+            if not self.params.odom_frame:
                 # Obtain the laser pose directly in map frame
                 start = self.pose_at(self.params.map_frame, frame, t0)
                 end = self.pose_at(self.params.map_frame, frame, t1)
@@ -117,19 +130,22 @@ class ObstacleDetectionNode(Node):
                 map_odom = _se2(tf)
             return map_odom, start, end
         except TransformException as e:
-            self.get_logger().warn(f"skipping scan: {e}", throttle_duration_sec=1.0)
+            self.get_logger().warning(f"skipping scan: {e}", throttle_duration_sec=1.0)
             return None
 
     def scan_cb(self, scan: LaserScan) -> None:
         """
         Detect obstacles in a LiDAR scan:
-        
-        1. Project valid beams into the map frame, each at its own beam time (motion-compensated)
-        2. Break up the scan at range jumps, keeping segments only if all its points are inside the track and clear of
-           the walls.
-        3. Merge nearby kept segments into car candidates, dropping those not car-sized.
-        4. Fit a box heading near the raceline heading, and extract a seen outline (rear / front / left / right)
-        5. Publish the kept points and observations as Frenet frame obstacles.
+
+        1. Take the valid beams, each with its own time within the sweep.
+        2. Break up the scan at range jumps (in the laser frame).
+        3. Project the beams into the map frame, each with the laser pose at its own beam time (motion-compensated).
+        4. Keep a segment only if all its points are inside the track and clear of the walls.
+        5. Group nearby kept segments into objects, dropping those with too few points for their range or larger than
+           max_object_extent (a sanity cap against stray wall chunks, not a size assumption).
+        6. Fit a heading near the raceline heading, and extract the seen outline (rear / front / left / right) and the
+           Frenet bounding box of all points.
+        7. Publish the kept points and the observations as Frenet frame detections.
         """
         if self.grid is None:
             return
@@ -162,7 +178,7 @@ class ObstacleDetectionNode(Node):
         observations, headings, boxes = [], [], []
         if self.converter is not None:
             ranges = np.asarray(scan.ranges, dtype=float)
-            max_extent=self.params.max_object_extent
+            max_extent = self.params.max_object_extent
             for members in od.group_segments(xy_map, labels, keep):
                 if not od.plausible_group(xy_map, r, members, scan.angle_increment,
                                           face_width=self.params.min_face_width, max_extent=max_extent,
@@ -173,16 +189,16 @@ class ObstacleDetectionNode(Node):
                 main = od.main_segment(labels, members)
                 pts = xy_map[main]
                 sensor = self.lidar_position(poses, dt[main], scan_duration)
-                
+
                 # Get the best fitting heading angle, given the scan and starting from a prior
                 heading = od.closeness_heading(pts, self.box_heading(pts.mean(axis=0)),
                                                search=np.radians(self.params.heading_search_deg))
-                
+
                 # Get an outline of the object that is actually seen
                 rear, front, left, right = od.observe_face(pts, idx[main], r[main], ranges, sensor, heading)
                 sd_all = self.to_frenet(xy_map[members])
                 boxes.append(od.frenet_box(sd_all[:, 0], sd_all[:, 1], self.track_length))
-                
+
                 observations.append((pts.mean(axis=0), rear, front, left, right))
                 headings.append(float(np.arctan2(np.sin(heading), np.cos(heading))))
 
@@ -232,13 +248,13 @@ class ObstacleDetectionNode(Node):
         x = np.array([w.x_m for w in msg.wpnts])
         y = np.array([w.y_m for w in msg.wpnts])
         psi = np.array([w.psi_rad for w in msg.wpnts])
-        self.converter = FrenetConverter(x, y, psi)
         self.wp_s = np.array([w.s_m for w in msg.wpnts])
         self.wp_psi = np.unwrap(psi)
         self.track_length = float(self.wp_s[-1])
+        self.converter = FrenetConverter(x, y, psi)
 
     def box_heading(self, xy: np.ndarray) -> float:
-        """Heading prior for the box fit at xy (the raceline direction usually)."""
+        """Heading prior for the box fit at xy (the raceline direction there)."""
         assert self.converter is not None
         sd = np.asarray(self.converter.get_frenet(np.array([xy[0]]), np.array([xy[1]])))
         s = sd[0, 0] % self.track_length
@@ -251,14 +267,32 @@ class ObstacleDetectionNode(Node):
         return od._se2_compose(map_odom, od._se2_interp(start, end, [alpha])[0])[:2]
 
 
+def make_executor():
+    """
+    EventsExecutor where available (Jazzy and newer): much less Python work per message than the default executor.
+    Falls back to the default executor on Humble. PERCEPTION_EXECUTOR=single forces the default (for A/B tests).
+    """
+    if os.environ.get("PERCEPTION_EXECUTOR", "events") == "events":
+        try:
+            from rclpy.experimental import EventsExecutor
+            return EventsExecutor()
+        except ImportError:
+            pass
+    return SingleThreadedExecutor()
+
+
 def main(args=None):
     rclpy.init(args=args)
     node = ObstacleDetectionNode()
+    executor = make_executor()
+    executor.add_node(node)
+    node.get_logger().info(f"executor: {type(executor).__name__}")
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        executor.shutdown()
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

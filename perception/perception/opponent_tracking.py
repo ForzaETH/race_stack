@@ -1,8 +1,15 @@
 """
 Opponent tracking in Frenet coordinates. Pure Python, no ROS.
 
-State x = [s, d, vs, vd]: position along / across the raceline [m] and their speeds [m/s]
+State x = [s, d, vs, vd]: position of the object's rear centre along / across the raceline [m] and their speeds [m/s]
 Constant velocity Kalman filter.
+
+Per detection message (step_tracks):
+    - kf_predict                move every track to the time of the scan
+    - anchor                    observation -> measurement of the rear centre, using the learned shape
+    - nis_of, kf_update         match observations to tracks inside the gate (best first) and correct them
+    - update_static_evidence    confirmed static after standing still, accumulated box
+    - update_motion_class       static / dynamic from the motion along the track
 """
 
 from dataclasses import dataclass, field
@@ -49,7 +56,7 @@ class Track:
     heading: float = np.nan                        # smoothed heading in the map frame [rad], NaN until seen
     static_confirmed: bool = False                  # still for >= t_static: a static object
     extent: tuple | None = None                     # union of observed boxes while still, ABSOLUTE (s_lo, s_hi,
-                                                    # d_lo, d_hi) [m]; s_hi = s_lo + length, may exceed the track length
+    # d_lo, d_hi) [m]; s_hi = s_lo + length, may exceed the track length
 
 
 def new_track(track_id, z, t, R, v0_std=3.0) -> Track:
@@ -78,7 +85,8 @@ def update_shape(shape: Shape, obs: Observation, keep=200) -> None:
 
 
 def plausible_shape(shape: Shape, w_min=0.10, w_max=0.356, n_min=10) -> bool:
-    """Plausible shape for a car: at least a face >= 12 cm (LiDAR box), and max width of 32.6 cm. """
+    """Plausible shape for a car: a face of at least w_min (LiDAR box) and at most w_max (car width), learned from at
+    least n_min scans."""
     return len(shape.widths) >= n_min and w_min <= shape.width <= w_max
 
 
@@ -138,7 +146,7 @@ def kf_update(x, P, z, R, track_length):
 
 
 def nis_of(x, P, z, R, track_length) -> float:
-    """How well detection z fits a track's predicted position."""
+    """How well detection z fits a track's predicted position (NIS: smaller is better, compared to the gate)."""
     y = np.asarray(z, float) - x[:2]
     y[0] = wrap_ds(y[0], track_length)
     S = P[:2, :2] + R
@@ -199,6 +207,7 @@ def anchor(obs: Observation, shape: Shape, track_length, std_s=0.05, std_d=0.03,
     R = np.diag([ss ** 2, sdd ** 2])
     return z, R
 
+
 def update_heading(tr: Track, heading, alpha) -> None:
     """
     Smooth the track's map-frame heading towards a new L-shape heading (in place), wrap-safe.
@@ -216,6 +225,7 @@ def update_heading(tr: Track, heading, alpha) -> None:
 def inside_footprint(a_s, a_d, b_s, b_d, track_length, length=0.625, width=0.326) -> bool:
     """Whether position a lies within one car footprint (max legal length x width) of position b."""
     return abs(wrap_ds(a_s - b_s, track_length)) < length and abs(a_d - b_d) < width
+
 
 def step_tracks(
         tracks,
@@ -287,13 +297,13 @@ def step_tracks(
                                needed_still_time(tr, observations[oi]))
         tr.t_last_hit = t
 
-    # 3./4. Record hit or miss, keep the last 4 scans, confirm at 3 of 4
+    # Record hit or miss, keep the last 4 scans, confirm at 3 of 4
     for ti, tr in enumerate(tracks):
         tr.hits = (tr.hits + [ti in used_tracks])[-4:]
         if not tr.confirmed and sum(tr.hits) >= 3:
             tr.confirmed = True
 
-    # 5. Delete: unconfirmed that can't reach 3 of 4 anymore, confirmed that were missing too long
+    # Delete: unconfirmed that can't reach 3 of 4 anymore, confirmed that were missing too long
     kept = []
     for tr in tracks:
         if not tr.confirmed and tr.hits.count(False) >= 2:
@@ -312,7 +322,7 @@ def step_tracks(
             merged.append(tr)
     tracks = merged
 
-    # 6. Start a new track for each observation nobody claimed (unless a track is already right there)
+    # Start a new track for each observation nobody claimed (unless a track is already right there)
     for oi, obs in enumerate(observations):
         z, R = measure(obs, Shape())
         near = any(inside_footprint(z[0], z[1], tr.x[0], tr.x[1], track_length, merge_length, merge_width)
@@ -333,6 +343,7 @@ def step_tracks(
 
     return tracks, next_id
 
+
 def update_static_evidence(tr: Track, obs: Observation, t, track_length, t_static=0.75, spread_max=0.05,
                            t_needed=None) -> None:
     """
@@ -351,9 +362,10 @@ def update_static_evidence(tr: Track, obs: Observation, t, track_length, t_stati
     if moved:
         tr.static_confirmed, tr.extent = False, None
         return
-    
+
     # Once confirmed it stays static until it moves
-    tr.static_confirmed = bool(tr.static_confirmed or h[-1, 0] - h[0, 0] >= (t_static if t_needed is None else t_needed))
+    tr.static_confirmed = bool(tr.static_confirmed or h[-1, 0] -
+                               h[0, 0] >= (t_static if t_needed is None else t_needed))
 
     # Accumulate this scan's box in ABSOLUTE coordinates: a static object's outline must not move with the track
     # position, which drifts when the object is seen from other sides (e.g. from the front once we have passed it)

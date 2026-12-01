@@ -407,32 +407,7 @@ Visualization Manager:
           Displays:
             - Class: rviz_default_plugins/MarkerArray
               Enabled: true
-              Name: Breakpoints
-              Namespaces:
-                {}
-              Topic:
-                Depth: 5
-                Durability Policy: System Default
-                History Policy: Keep Last
-                Reliability Policy: System Default
-                Value: /perception/breakpoints_markers
-              Value: true
-            - Class: rviz_default_plugins/Marker
-              Enabled: true
-              Name: Detect Bound
-              Namespaces:
-                {}
-              Topic:
-                Depth: 5
-                Durability Policy: Volatile
-                Filter size: 10
-                History Policy: Keep Last
-                Reliability Policy: Best Effort
-                Value: /perception/detect_bound
-              Value: true
-            - Class: rviz_default_plugins/MarkerArray
-              Enabled: true
-              Name: Obstacle Markers New
+              Name: Detections
               Namespaces:
                 {}
               Topic:
@@ -440,15 +415,25 @@ Visualization Manager:
                 Durability Policy: Volatile
                 History Policy: Keep Last
                 Reliability Policy: Best Effort
-                Value: /perception/obstacles_markers_new
+                Value: /perception/detections/markers
               Value: true
+            - Class: rviz_default_plugins/PointCloud2
+              Enabled: false
+              Name: Candidate Points
+              Topic:
+                Depth: 5
+                Durability Policy: Volatile
+                History Policy: Keep Last
+                Reliability Policy: Best Effort
+                Value: /perception/candidate_points
+              Value: false
           Enabled: true
           Name: Detection
         - Class: rviz_common/Group
           Displays:
             - Class: rviz_default_plugins/MarkerArray
               Enabled: true
-              Name: Static/Dynamic Markers
+              Name: Obstacles
               Namespaces:
                 {}
               Topic:
@@ -456,7 +441,7 @@ Visualization Manager:
                 Durability Policy: Volatile
                 History Policy: Keep Last
                 Reliability Policy: Best Effort
-                Value: /perception/static_dynamic_marker_pub
+                Value: /perception/obstacles/markers
               Value: true
           Enabled: true
           Name: Tracking

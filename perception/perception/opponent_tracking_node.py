@@ -2,8 +2,11 @@
 ROS 2 wrapper around opponent_tracking: detections in, tracked obstacles out.
 """
 
+import os
+
 import numpy as np
 import rclpy
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.time import Time
 from std_msgs.msg import Header
@@ -55,7 +58,7 @@ class OpponentTrackingNode(Node):
         self.converter = FrenetConverter(x, y, psi)
         self.wp_s = np.array([w.s_m for w in msg.wpnts])
         self.wp_psi = np.unwrap(psi)
-        self.track_length = float(self.wp_s[-1])
+        self.track_length = float(self.wp_s[-1])    # last: detections_cb only starts once track_length is set
 
     def detections_cb(self, msg: DetectionArray) -> None:
         """One detection message per scan: update all tracks, then publish."""
@@ -154,7 +157,8 @@ class OpponentTrackingNode(Node):
             if not tr.confirmed:
                 continue
 
-            # Static object of any size: still for >= t_static, published with its accumulated box
+            # Static object of any size: still long enough (static_min_time, or static_fast_time in our path), published
+            # with its accumulated box
             if tr.static_confirmed and not tr.dynamic and tr.extent is not None:
                 o = self.static_obstacle(tr)
                 xy = np.asarray(self.converter.get_cartesian(o.s_center, o.d_center))
@@ -175,14 +179,32 @@ class OpponentTrackingNode(Node):
         self.markers_pub.publish(viz.track_markers(msg.header, viz_tracks))
 
 
+def make_executor():
+    """
+    EventsExecutor where available (Jazzy and newer): much less Python work per message than the default executor.
+    Falls back to the default on Humble. PERCEPTION_EXECUTOR=single forces the default (for A/B tests).
+    """
+    if os.environ.get("PERCEPTION_EXECUTOR", "events") == "events":
+        try:
+            from rclpy.experimental import EventsExecutor
+            return EventsExecutor()
+        except ImportError:
+            pass
+    return SingleThreadedExecutor()
+
+
 def main(args=None):
     rclpy.init(args=args)
     node = OpponentTrackingNode()
+    executor = make_executor()
+    executor.add_node(node)
+    node.get_logger().info(f"executor: {type(executor).__name__}")
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        executor.shutdown()
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
