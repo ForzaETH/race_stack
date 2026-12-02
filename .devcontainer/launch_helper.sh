@@ -12,16 +12,17 @@ EXIT_CODE=$?
 if [ $EXIT_CODE -eq 0 ]; then
     if [ "$CONTAINER_STATUS" == "running" ]; then
         echo "Container is already running."
-        compose up -d novnc
+        compose up -d --no-deps novnc foxglove_bridge
         compose exec "$SERVICE_NAME" /bin/bash
     elif [ "$CONTAINER_STATUS" == "exited" ]; then
         echo "Container is stopped. Restarting..."
         compose start "$SERVICE_NAME"
-        compose up -d --no-recreate novnc
+        compose up -d --no-recreate novnc foxglove_bridge
     fi
     echo "Done. To attach: make launch or docker compose exec $SERVICE_NAME /bin/bash"
 else
-    DISPLAY=${DISPLAY} compose up -d "$SERVICE_NAME" novnc
+    DISPLAY=${DISPLAY} compose up -d "$SERVICE_NAME" novnc foxglove_bridge
+    source ".devcontainer/xauth_setup.sh"
     echo "Waiting for container to initialize..."
     sleep 3
     docker exec -u "$USER" "$CONTAINER_NAME" /bin/bash -c "/home/$USER/ws/src/race_stack/.install_utils/post_create_command.sh"

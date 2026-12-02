@@ -12,6 +12,7 @@ python3-scipy
 python3-matplotlib
 python3-skimage
 python3-sklearn
+python3-tk
 apt-utils
 net-tools
 joystick
@@ -31,12 +32,11 @@ ros-${ROS_DISTRO}-nav2-map-server
 ros-${ROS_DISTRO}-nav2-lifecycle-manager
 ros-${ROS_DISTRO}-rmw-zenoh-cpp
 ros-${ROS_DISTRO}-rviz2
-python3-tk
 ros-${ROS_DISTRO}-imu-pipeline
 ros-${ROS_DISTRO}-rqt-tf-tree
 ros-${ROS_DISTRO}-rqt-robot-steering
 ros-${ROS_DISTRO}-rqt-runtime-monitor
 ros-${ROS_DISTRO}-rqt-common-plugins
 ros-${ROS_DISTRO}-joy-linux
-
 ros-${ROS_DISTRO}-image-transport-plugins
+ros-${ROS_DISTRO}-foxglove-bridge
