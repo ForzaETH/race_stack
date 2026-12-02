@@ -1,9 +1,9 @@
-from longitudinal_sysid_ros.current_step_node import CurrentStep
+from longitudinal_sysid_ros.deadman_run import DeadmanButton, DeadmanRun
 
 
 def make():
     # binary fractions, so that the phase boundaries are exact
-    return CurrentStep(hold_time=0.25, accel_time=1.0, brake_time=2.0)
+    return DeadmanRun(hold_time=0.25, drive_time=1.0, stop_time=2.0)
 
 
 def step(exp, now, held):
@@ -24,29 +24,29 @@ def run(exp, start, end, deadman):
     return command
 
 
-def test_waits_for_deadman_then_holds_drives_brakes_and_ends():
+def test_waits_for_deadman_then_holds_drives_stops_and_ends():
     exp = make()
     assert step(exp, 0.0, False) is None
     assert step(exp, 5.0, True) == 'hold'
     assert step(exp, 5.125, True) == 'hold'
-    assert step(exp, 5.25, True) == 'current'
-    assert step(exp, 6.125, True) == 'current'
-    assert step(exp, 6.25, True) == 'brake'
-    assert step(exp, 8.125, True) == 'brake'
+    assert step(exp, 5.25, True) == 'drive'
+    assert step(exp, 6.125, True) == 'drive'
+    assert step(exp, 6.25, True) == 'stop'
+    assert step(exp, 8.125, True) == 'stop'
     assert step(exp, 8.25, True) == 'done'
 
 
-def test_releasing_the_deadman_brakes_and_never_drives_again_in_that_run():
+def test_releasing_the_deadman_stops_and_never_drives_again_in_that_run():
     exp = make()
     assert step(exp, 0.0, True) == 'hold'
-    assert step(exp, 0.5, True) == 'current'
-    assert step(exp, 0.625, False) == 'brake'
-    assert step(exp, 0.75, True) == 'brake'
+    assert step(exp, 0.5, True) == 'drive'
+    assert step(exp, 0.625, False) == 'stop'
+    assert step(exp, 0.75, True) == 'stop'
     assert step(exp, 2.625, True) == 'done'
     assert step(exp, 2.75, True) is None
 
 
-def test_releasing_during_the_hold_cancels_without_braking():
+def test_releasing_during_the_hold_cancels_without_stopping():
     exp = make()
     assert step(exp, 0.0, True) == 'hold'
     assert step(exp, 0.125, False) is None
@@ -64,16 +64,16 @@ def test_release_and_press_again_repeats_the_experiment():
     assert run(exp, 0.0, 3.25, True) == 'done'
     assert step(exp, 4.0, False) is None
     assert step(exp, 5.0, True) == 'hold'
-    assert step(exp, 5.25, True) == 'current'
-    assert step(exp, 6.25, True) == 'brake'
+    assert step(exp, 5.25, True) == 'drive'
+    assert step(exp, 6.25, True) == 'stop'
     assert step(exp, 8.25, True) == 'done'
 
 
-def test_a_press_during_the_brake_does_not_arm_the_next_run():
+def test_a_press_during_the_stop_does_not_arm_the_next_run():
     exp = make()
     step(exp, 0.0, True)
-    assert step(exp, 0.5, False) == 'brake'
-    assert run(exp, 0.625, 2.375, True) == 'brake'
+    assert step(exp, 0.5, False) == 'stop'
+    assert run(exp, 0.625, 2.375, True) == 'stop'
     assert step(exp, 2.5, True) == 'done'
     assert step(exp, 2.625, True) is None
 
@@ -87,10 +87,10 @@ def test_a_joystick_timeout_after_a_run_does_not_arm_the_next_one():
     assert step(exp, 6.0, True) == 'hold'
 
 
-def test_a_joystick_timeout_brakes():
+def test_a_joystick_timeout_stops():
     exp = make()
-    assert run(exp, 0.0, 0.5, True) == 'current'
-    assert timed_out(exp, 0.625) == 'brake'
+    assert run(exp, 0.0, 0.5, True) == 'drive'
+    assert timed_out(exp, 0.625) == 'stop'
 
 
 def test_a_joystick_timeout_during_the_hold_cancels_and_does_not_arm():
@@ -100,3 +100,22 @@ def test_a_joystick_timeout_during_the_hold_cancels_and_does_not_arm():
     assert step(exp, 0.5, True) is None
     assert step(exp, 0.625, False) is None
     assert step(exp, 0.75, True) == 'hold'
+
+
+def test_without_a_hold_it_drives_at_once():
+    exp = DeadmanRun(hold_time=0.0, drive_time=1.0, stop_time=2.0)
+    assert step(exp, 0.0, True) == 'drive'
+    assert step(exp, 1.0, True) == 'stop'
+    assert step(exp, 3.0, True) == 'done'
+
+
+def test_the_button_is_held_released_or_unknown_when_stale():
+    button = DeadmanButton(button=5, timeout=0.25)
+    assert button.state(0.0) == (False, False)
+    button.update(1.0, [0] * 5 + [1])
+    assert button.state(1.25) == (True, False)
+    assert button.state(1.5) == (False, False)
+    button.update(2.0, [0] * 6)
+    assert button.state(2.0) == (False, True)
+    button.update(3.0, [1] * 3)  # too few buttons: not held
+    assert button.state(3.0) == (False, True)
