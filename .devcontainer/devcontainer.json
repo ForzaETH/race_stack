@@ -7,14 +7,20 @@
     "service": "race_stack",
     "runServices": [
         "race_stack",
-        "novnc"
+        "novnc",
+        "foxglove_bridge"
     ],
     "forwardPorts": [
-        21800
+        21800,
+        8765
     ],
     "portsAttributes": {
         "21800": {
             "label": "noVNC",
+            "onAutoForward": "notify"
+        },
+        "8765": {
+            "label": "Foxglove",
             "onAutoForward": "notify"
         }
     },
