@@ -2,13 +2,13 @@
   # general parameters shared by all vesc-related nodes
   ros__parameters:
     # erpm (electrical rpm) = speed_to_erpm_gain * speed (meters / second) + speed_to_erpm_offset
-    speed_to_erpm_gain: 4800.0
+    speed_to_erpm_gain: 3394.8
     speed_to_erpm_offset: 0.0
 
     # servo value (0 to 1) =  steering_angle_to_servo_gain * steering angle (radians) + steering_angle_to_servo_offset
     # Includes the former x1.3 steering correction from ackermann_mux.
-    steering_angle_to_servo_gain: 1.1
-    steering_angle_to_servo_offset: 0.6
+    steering_angle_to_servo_gain: 0.7316
+    steering_angle_to_servo_offset: 0.42
 
     port: /dev/sensors/vesc
     duty_cycle_min: 0.0
@@ -36,8 +36,8 @@ actuation_manager:
     speed_max: 14.375
     max_acceleration: 2.5
     max_deceleration: 2.5
-    steering_min: -0.3461538462
-    steering_max: 0.3531468531
+    steering_min: -0.437
+    steering_max: 0.4837
     max_steering_rate: 5.0
     output_rate: 75.0
     command_timeout: 0.2

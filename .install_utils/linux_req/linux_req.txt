@@ -30,5 +30,5 @@ ros-humble-imu-pipeline
 ros-humble-rqt*
 ros-humble-rqt-common-plugins
 ros-humble-joy-linux
-
 ros-humble-image-transport-plugins
+ros-humble-foxglove-bridge

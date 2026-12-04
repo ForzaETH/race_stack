@@ -40,14 +40,8 @@
 # vscode
 .vscode
 
-# maps
-stack_master/maps/*
-!stack_master/maps/GLC_smile_small
-stack_master/maps/GLC_smile_small/speed_scaling.yaml
-stack_master/maps/GLC_smile_small/ot_sectors.yaml
-!stack_master/maps/hangar_1905_v0
-stack_master/maps/hangar_1905_v0/speed_scaling.yaml
-stack_master/maps/hangar_1905_v0/ot_sectors.yaml
+# Ignore new maps
+/maps/
 
 # config
 stack_master/config/*/LUT/
@@ -68,3 +62,6 @@ state_estimation/eval/results/
 
 # Ignore parameter codegen files
 *parameters_codegen.py
+
+# Ignore local docker compose file
+.devcontainer/docker-compose.local.yaml
