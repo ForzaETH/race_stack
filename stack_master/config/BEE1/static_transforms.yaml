@@ -1,24 +1,24 @@
 # Static transforms of BEE1: where the sensors sit relative to base_link (rear axle centre, on the ground).
 # Remeasure after remounting hardware. xyz in metres, rpy in radians (or quat as [x, y, z, w]).
-# x/y from CAD, z measured (TODO)
+# x/y from CAD
 transforms:
   - {
       parent: base_link,
       child: laser,
-      xyz: [0.295087, 0.0, 0.1283],
+      xyz: [0.295087, 0.0, 0.114562],
       rpy: [0.0, 0.0, 0.0],
     }
   - {
       parent: base_link,
       child: imu,
-      xyz: [0.227083, -0.067799, 0.043503],
+      xyz: [0.227083, -0.067799, 0.032],
       rpy: [0.0, 0.0, 0.0],
     }
   - {
       # To the tripod hole, can measure
       parent: laser,
       child: camera_mount,
-      xyz: [0.09488, 0.0, -0.063573],
+      xyz: [0.09328, 0.0, -0.047676],
       rpy: [0.0, -0.174533, 0.0],
     }
   - {
