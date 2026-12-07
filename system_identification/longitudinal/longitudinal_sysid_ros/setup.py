@@ -19,12 +19,13 @@ setup(
     zip_safe=True,
     maintainer='ForzaETH',
     maintainer_email='contact@forzaeth.ch',
-    description='Longitudinal identification experiments that command the VESC directly',
+    description='Longitudinal identification experiments, driven by the autonomous deadman',
     license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
             'current_step_node = longitudinal_sysid_ros.current_step_node:main',
+            'constant_speed_node = longitudinal_sysid_ros.constant_speed_node:main',
         ],
     },
 )

@@ -108,6 +108,34 @@ The experiment commands the VESC directly, so it runs **without** `base_system`:
 
 If the node dies, the VESC driver commands 0 erpm `command_timeout` after the last command. `current_step.yaml` sets that to 0.05 s. The node refuses to run while anything else publishes `/commands/motor/speed`.
 
+## Constant speed (longitudinal)
+
+Straight at a constant speed for a while, then stop. Real car only, and it needs a free straight.
+
+The experiment commands the speed on `/drive`, like the controller of `base_system`, so `actuation_manager` applies: the speed ramps at `max_acceleration` and `max_deceleration` from `vesc.yaml`, and the VESC speed controller holds it. It runs **without** `base_system`, whose controller also publishes on `/drive`: the launch file includes `teleop_launch.xml` and starts VIO itself. VIO needs an image built with `USE_VIO=true`.
+
+1. Stop `base_system`.
+2. Set the speed and times in `longitudinal_sysid_ros/config/constant_speed.yaml`. `drive_time` includes the acceleration, and `stop_time` should be at least `speed / max_deceleration`. Rebuild after each edit, unless the workspace is built with `--symlink-install`.
+3. Run:
+   ```shell
+   ros2 launch longitudinal_sysid_ros constant_speed_launch.xml
+   ```
+4. Record a bag:
+   ```shell
+   ros2 bag record /sensors/core /sensors/imu/raw /basalt/odom /drive /ackermann_cmd_applied /commands/motor/speed /tf /tf_static
+   ```
+5. Wait for VIO to publish `/basalt/odom`, then hold the autonomous deadman button. The car drives straight at `speed` for `drive_time`, then decelerates to 0 for `stop_time`. Releasing the button stops at once, with an abrupt 0 speed command.
+6. Drive the car back by hand with the human deadman, as in `base_system`.
+7. Release the autonomous deadman and hold it again to repeat. Holding it through the end of a run does not start the next one, and neither does a joystick timeout.
+
+To test several speeds without relaunching, change `speed` between runs, with `rqt_reconfigure` or:
+```shell
+ros2 param set /constant_speed speed 3.0
+```
+The value must be a float (`3.0`, not `3`), between 0 and 14 m/s. It applies from the next run, so each run holds one speed. `drive_time` and `stop_time` are fixed at launch: size `stop_time` for the highest speed.
+
+The node refuses to run while anything else publishes `/drive`.
+
 WIP: the recorded data can then be used to identify a longitudinal longitudinal acceleration limits and even a Pacejka model. 
 
 ## In simulation

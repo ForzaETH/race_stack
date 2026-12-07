@@ -3,3 +3,4 @@
 transforms:
   - {parent: base_link, child: laser, xyz: [0.27, 0.0, 0.11], rpy: [0.0, 0.0, 0.0]}
   - {parent: base_link, child: imu, xyz: [0.07, 0.0, 0.05], rpy: [0.0, 0.0, 1.5707963]}
+  - {parent: base_link, child: livox_frame, xyz: [0.27, 0.0, 0.11], rpy: [0.0, 0.0, 0.0]}

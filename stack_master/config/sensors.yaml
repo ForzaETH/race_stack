@@ -17,3 +17,12 @@ urg_node:
     publish_multiecho: false
     cluster: 1
     skip: 0
+
+livox_lidar_publisher:
+  ros__parameters:
+    xfer_format: 0
+    multi_topic: 0
+    data_src: 0
+    publish_freq: 10.0
+    output_data_type: 0
+    frame_id: "livox_frame"
