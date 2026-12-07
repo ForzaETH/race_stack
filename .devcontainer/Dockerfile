@@ -71,6 +71,11 @@ ADD ./system_identification/lateral/on_track_sysid /tmp/on_track_sysid
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip3 install "/tmp/on_track_sysid[on_track]" && rm -rf /tmp/on_track_sysid
 
+# Livox-SDK2 (library for livox_ros_driver2 / Mid-360 for the 3D LiDAR)
+ADD ./.install_utils/livox_setup.sh /.install_utils/livox_setup.sh
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    chmod +x /.install_utils/livox_setup.sh && /.install_utils/livox_setup.sh
+
 # User args only here: every RUN after an ARG misses the cache when its value
 # changes, so declaring them earlier made each user rebuild basalt and acados.
 ARG USER
