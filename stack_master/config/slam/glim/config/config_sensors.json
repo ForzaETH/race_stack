@@ -50,15 +50,8 @@
     "imu_bias_noise": 1e-5,
     // LiDAR config
     "global_shutter_lidar": false,
-    "T_lidar_imu": [
-      -0.011,
-      -0.0234,
-      0.044,
-      0.003352,
-      0.00634,
-      -0.001313,
-      0.999973
-    ],
+    // Mid-360s manual p.22: IMU at (11.0, 23.29, -44.12) mm in the point cloud frame, axes aligned
+    "T_lidar_imu": [0.011, 0.02329, -0.04412, 0.0, 0.0, 0.0, 1.0],
     "intensity_field": "intensity",
     "ring_field": "",
     // LiDAR per-point time settings
