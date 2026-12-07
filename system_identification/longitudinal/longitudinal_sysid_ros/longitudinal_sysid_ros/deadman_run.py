@@ -18,7 +18,7 @@ class DeadmanRun:
         self.stop_time = stop_time
         self.start = None
         self.stop_start = None
-        self.armed = True
+        self.armed = False
 
     def step(self, now, deadman, released):
         """Return what to command at time `now`: None (waiting), 'hold', 'drive', 'stop' or
