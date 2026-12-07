@@ -15,13 +15,8 @@ rm -rf /tmp/Livox-SDK2
 mkdir -p "$LIVOX_WS/src"
 cd "$LIVOX_WS"
 git clone --depth 1 --branch 1.2.6 https://github.com/Livox-SDK/livox_ros_driver2.git "$LIVOX_WS/src/livox_ros_driver2"
-if [ -f "/opt/ros/${ROS_DISTRO}/install/setup.bash" ]; then
-  # shellcheck source=/dev/null
-  source "/opt/ros/${ROS_DISTRO}/install/setup.bash"
-else
-  # shellcheck source=/dev/null
-  source "/opt/ros/${ROS_DISTRO}/setup.bash"
-fi
+# shellcheck source=/dev/null
+source "/opt/ros/${ROS_DISTRO}/setup.bash"
 
 apt update && rosdep update && rosdep install --from-paths "$LIVOX_WS/src" --ignore-src -y
 "$LIVOX_WS/src/livox_ros_driver2/build.sh" "${ROS_DISTRO}"
