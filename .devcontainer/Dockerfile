@@ -23,6 +23,10 @@ ADD ./.install_utils/realsense_setup.sh /.install_utils/realsense_setup.sh
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     if [[ "$USE_VIO" == "true" ]]; then chmod +x /.install_utils/realsense_setup.sh && /.install_utils/realsense_setup.sh; fi
 
+# GLIM: Koide PPA (packages are in linux_req)
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get update && apt-get install -y curl gnupg && \
+    curl -s https://koide3.github.io/ppa/setup_ppa.sh | bash
 
 ADD ./.install_utils/linux_req/linux_req.txt /.install_utils/linux_req.txt
 RUN if [[ "$PLATFORM" == "jet" ]]; then \
