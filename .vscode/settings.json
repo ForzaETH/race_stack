@@ -19,6 +19,9 @@
         "--max-line-length",
         "120"
     ],
+    "files.associations": {
+        "**/slam/glim/**/*.json": "jsonc"
+    },
     "editor.formatOnSave": true,
     "editor.rulers": [
         120
