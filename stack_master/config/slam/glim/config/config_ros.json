@@ -64,7 +64,7 @@
     // Extension modules
     "extension_modules": [
       "libmemory_monitor.so",
-      "libstandard_viewer.so",
+      // "libstandard_viewer.so", // OpenGL window, very heavy. Visualize through ROS topics instead
       "librviz_viewer.so"
       // "libimu_validator.so"
     ],
