@@ -26,6 +26,39 @@ The build process is managed by the Makefile. The command `default_setup` create
 make default_setup
 ```
 
+## RealSense host setup (VIO only)
+
+udev runs on the host, not in the container, so the RealSense permission rules
+must be installed on the host even though librealsense itself lives inside the
+image. Do this once per machine that has a RealSense attached:
+
+```bash
+# 1. librealsense's own USB rules (grants plugdev access to the UVC interfaces)
+sudo curl -fsSL -o /etc/udev/rules.d/99-realsense-libusb.rules \
+  https://raw.githubusercontent.com/IntelRealSense/librealsense/master/config/99-realsense-libusb.rules
+
+# 2. IIO rules for cameras whose IMU is exposed via the kernel HID-SENSOR
+#    framework (e.g. D436). Not needed for D435i, which routes the IMU over
+#    UVC, but harmless to install either way.
+sudo tee /etc/udev/rules.d/88-realsense-iio.rules > /dev/null <<'EOF'
+SUBSYSTEM=="iio", KERNEL=="iio:device*", ATTR{name}=="gyro_3d",  GROUP="plugdev", MODE="0664", RUN+="/bin/sh -c 'chmod -R g+w /sys%p/scan_elements /sys%p/buffer /sys%p/trigger'"
+SUBSYSTEM=="iio", KERNEL=="iio:device*", ATTR{name}=="accel_3d", GROUP="plugdev", MODE="0664", RUN+="/bin/sh -c 'chmod -R g+w /sys%p/scan_elements /sys%p/buffer /sys%p/trigger'"
+EOF
+
+# 3. Reload and replug the camera
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+The container user must then be in `plugdev` to pick up the new permissions.
+Add GID 46 to `group_add` in `docker-compose.yaml` (`race_stack` service) and
+recreate the container.
+
+Plug the camera into a USB 3 port (blue). librealsense will open depth/RGB/IR
+streams on USB 2, but isochronous bandwidth reservation for multiple streams
+usually fails (`Frames didn't arrived within 5 seconds`), so VIO won't work.
+Check with `lsusb -t` — the RealSense line should show `5000M` or `10000M`,
+not `480M`.
+
 ## How to use (VSCode devcontainer)
 
 **Open the devcontainer**
