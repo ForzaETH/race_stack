@@ -29,3 +29,10 @@
 	path = controller/forzaeth_mpc
 	url = https://github.com/ForzaETH/forzaeth_mpc.git
 	branch = main
+[submodule "localization_3d/ndt_omp_ros2"]
+	path = localization_3d/ndt_omp_ros2
+	url = https://github.com/rsasaki0109/ndt_omp_ros2.git
+	branch = humble
+[submodule "localization_3d/lidar_localization_ros2"]
+	path = localization_3d/lidar_localization_ros2
+	url = https://github.com/rsasaki0109/lidar_localization_ros2.git

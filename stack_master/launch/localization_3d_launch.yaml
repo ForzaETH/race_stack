@@ -3,11 +3,21 @@ launch:
     name: racecar_version
     default: $(env RACECAR_VERSION)
 
+- arg:
+    name: map_name
+    default: latest
+
+- arg:
+    name: use_vio
+    default: $(env USE_VIO false)
+
 - include:
     file: $(find-pkg-share stack_master)/launch/teleop_launch.xml
     arg:
     - name: racecar_version
       value: $(var racecar_version)
+    - name: use_vio
+      value: $(var use_vio)
     - name: use_livox
       value: 'true'
 
@@ -24,3 +34,33 @@ launch:
     output: screen
     param:
     - from: $(find-pkg-share stack_master)/config/rko_lio.yaml
+
+- include:
+    file: $(find-pkg-share state_estimation)/launch/state_estimation_launch.xml
+    arg:
+    - name: use_vio
+      value: $(var use_vio)
+    - name: racecar_version
+      value: $(var racecar_version)
+    - name: use_cartographer
+      value: 'False'
+
+- node:
+    pkg: lidar_localization_ros2
+    exec: lidar_localization_node
+    name: lidar_localization
+    output: screen
+    param:
+    - from: $(find-pkg-share stack_master)/config/lidar_localization.yaml
+    - name: map_path
+      value: $(env MAPS_DIR)/$(var map_name)/$(var map_name).pcd
+    remap:
+    - from: cloud
+      to: /livox/lidar
+    - from: odom
+      to: /rko_lio/odometry
+
+- node:
+    pkg: lidar_localization_ros2
+    exec: start_lifecycle_node.py
+    args: lidar_localization

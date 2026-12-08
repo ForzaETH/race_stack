@@ -1,0 +1,38 @@
+/**:
+  ros__parameters:
+    # frames: correct the EKF's odom with map -> odom
+    global_frame_id: map
+    odom_frame_id: odom
+    base_frame_id: livox_frame
+    enable_map_odom_tf: true
+
+    # prediction: integrate RKO-LIO's velocity (launch remaps odom -> /rko_lio/odometry)
+    use_odom: true
+    use_odom_tf_prediction: false
+    predict_pose_from_previous_delta: false  # true adds the last motion on top of use_odom: lost track at 3 m/s
+    use_imu_preintegration: false
+
+    # map (map_path is set by the launch file)
+    use_pcd_map: true
+    enable_local_map_crop: true
+    local_map_radius: 30.0
+    local_map_update_distance: 10.0
+    local_map_async_rebuild: true
+
+    # start at the map origin = where GLIM mapping started
+    set_initial_pose: true
+
+    # registration
+    registration_method: NDT_OMP
+    ndt_resolution: 0.5
+    scan_min_range: 0.3
+    scan_max_range: 60.0
+    continuous_time_deskew_mode: imu_pose_history
+    cloud_queue_depth: 10
+
+    # acceptance
+    score_threshold: 6.0
+    min_inlier_ratio: 0.8
+    enable_borderline_seed_rejection_gate: true
+    publish_bridge_pose_when_lost: true
+    pose_publish_frequency: 30.0

@@ -7,6 +7,8 @@
     <arg name="use_vio" default="$(env USE_VIO false)"
         description="Run Basalt VIO (set via USE_VIO in .env)" />
     <arg name="viz_flow" default="False" />
+    <arg name="use_cartographer" default="True"
+        description="Run cartographer (2D localization / mapping). False when a 3D localizer publishes map -> odom" />
     <arg name="racecar_version" default="$(env RACECAR_VERSION)" />
     <arg name="slam_config_path"
         default="$(find-pkg-share stack_master)/config/$(var racecar_version)/slam" />
@@ -33,51 +35,53 @@
         </group>
 
         <!--  LOCALIZATION -->
-        <let name="map_path" value="$(env MAPS_DIR)/$(var map_name)" />
+        <group if="$(var use_cartographer)">
+            <let name="map_path" value="$(env MAPS_DIR)/$(var map_name)" />
 
-        <!-- IF SLAM LOC ONLY -->
-        <group unless="$(var mapping_bool)">
-            <!-- start cartographer SLAM LOCALIZATION -->
-            <node name="cartographer_node" pkg="cartographer_ros" exec="cartographer_node"
-                args="
-                -configuration_directory $(var slam_config_path)
-                -configuration_basename f110_2d_loc.lua
-                -load_state_filename $(var map_path)/$(var map_name).pbstream
-                --minloglevel 2">
-                <remap from="odom" to="state_estimation/odom" />
-            </node>
+            <!-- IF SLAM LOC ONLY -->
+            <group unless="$(var mapping_bool)">
+                <!-- start cartographer SLAM LOCALIZATION -->
+                <node name="cartographer_node" pkg="cartographer_ros" exec="cartographer_node"
+                    args="
+                    -configuration_directory $(var slam_config_path)
+                    -configuration_basename f110_2d_loc.lua
+                    -load_state_filename $(var map_path)/$(var map_name).pbstream
+                    --minloglevel 2">
+                    <remap from="odom" to="state_estimation/odom" />
+                </node>
 
-            <!-- Map as occ grid -->
-            <node name="cartographer_occupancy_grid_node" pkg="cartographer_ros"
-                exec="cartographer_occupancy_grid_node" args="-resolution 0.05">
-            </node>
+                <!-- Map as occ grid -->
+                <node name="cartographer_occupancy_grid_node" pkg="cartographer_ros"
+                    exec="cartographer_occupancy_grid_node" args="-resolution 0.05">
+                </node>
 
-            <!-- Launch map server with regular map name reads from OG MAP-->
-            <node pkg="nav2_map_server" name="map_server" exec="map_server" output="screen">
-                <param name="yaml_filename" value="$(var map_path)/$(var map_name).yaml" />
-            </node>
-            <node pkg="nav2_lifecycle_manager" name="lifecycle_manager" exec="lifecycle_manager"
-                output="screen">
-                <param name="autostart" value="True" />
-                <param name="node_names" value="[map_server]" />
-            </node>
+                <!-- Launch map server with regular map name reads from OG MAP-->
+                <node pkg="nav2_map_server" name="map_server" exec="map_server" output="screen">
+                    <param name="yaml_filename" value="$(var map_path)/$(var map_name).yaml" />
+                </node>
+                <node pkg="nav2_lifecycle_manager" name="lifecycle_manager" exec="lifecycle_manager"
+                    output="screen">
+                    <param name="autostart" value="True" />
+                    <param name="node_names" value="[map_server]" />
+                </node>
 
-        </group>
+            </group>
 
-        <!-- ELIF SLAM MAPPING -->
-        <group if="$(var mapping_bool)">
-            <!-- start cartographer SLAM MAPPING -->
-            <node name="cartographer_node" pkg="cartographer_ros" exec="cartographer_node"
-                args="
-                -configuration_directory $(var slam_config_path)
-                -configuration_basename f110_2d.lua
-                --minloglevel 2">
-                <remap from="odom" to="state_estimation/odom" />
-            </node>
+            <!-- ELIF SLAM MAPPING -->
+            <group if="$(var mapping_bool)">
+                <!-- start cartographer SLAM MAPPING -->
+                <node name="cartographer_node" pkg="cartographer_ros" exec="cartographer_node"
+                    args="
+                    -configuration_directory $(var slam_config_path)
+                    -configuration_basename f110_2d.lua
+                    --minloglevel 2">
+                    <remap from="odom" to="state_estimation/odom" />
+                </node>
 
-            <node name="cartographer_occupancy_grid_node" pkg="cartographer_ros"
-                exec="cartographer_occupancy_grid_node" args="-resolution 0.05">
-            </node>
+                <node name="cartographer_occupancy_grid_node" pkg="cartographer_ros"
+                    exec="cartographer_occupancy_grid_node" args="-resolution 0.05">
+                </node>
+            </group>
         </group>
 
         <include if="$(var use_vio)"
