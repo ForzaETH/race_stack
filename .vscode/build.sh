@@ -27,11 +27,13 @@ else
     fi
 fi
 cd ~/ws
+export MAKEFLAGS="-j${MAKE_JOBS:-2}"
 colcon build \
     $PACKAGES \
     --base-paths ~/ws \
     --packages-skip f110_gym \
     $SYMLINK \
     --continue-on-error \
+    --parallel-workers "${COLCON_WORKERS:-2}" \
     --cmake-args "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" "-DCMAKE_EXPORT_COMPILE_COMMANDS=On" \
     -Wall -Wextra -Wpedantic
