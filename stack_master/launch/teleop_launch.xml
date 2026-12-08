@@ -3,8 +3,8 @@
     <arg name="racecar_version" default="$(env RACECAR_VERSION)" description="'SIM' / 'NUCx'" />
     <arg name="use_vio" default="$(env USE_VIO false)" description="Launch the RealSense D455 camera (set via USE_VIO in .env)" />
     <arg name="extra_vesc_config" default="" description="Optional param file loaded after vesc.yaml by the VESC driver and ackermann_to_vesc" />
-    <arg name="use_livox" default="$(env USE_LIVOX false)" description="Launch the Livox Mid-360 driver" />
-    <arg name="livox_model" default="mid360" description="'mid360' / 'mid360s', selects config/livox_MODEL.json" />
+    <arg name="use_hokuyo" default="$(env USE_HOKUYO true)" description="Launch the Hokuyo 2D lidar" />
+    <arg name="use_livox" default="$(env USE_LIVOX false)" description="Launch the Livox Mid-360s driver" />
 
     <let name="joy_teleop_config" value="$(find-pkg-share stack_master)/config/$(var racecar_version)/joy_teleop.yaml" />
     <let name="vesc_config" value="$(find-pkg-share stack_master)/config/$(var racecar_version)/vesc.yaml" />
@@ -23,11 +23,7 @@
         <arg name="sensors_config" value="$(var sensors_config)" />
         <arg name="use_vio" value="$(var use_vio)" />
         <arg name="extra_vesc_config" value="$(var extra_vesc_config)" />
+        <arg name="use_hokuyo" value="$(var use_hokuyo)" />
+        <arg name="use_livox" value="$(var use_livox)" />
     </include>
-
-    <!-- Livox Mid-360 / Mid-360s -->
-    <node pkg="livox_ros_driver2" exec="livox_ros_driver2_node" name="livox_lidar_publisher" output="screen" if="$(var use_livox)">
-        <param from="$(var sensors_config)" />
-        <param name="user_config_path" value="$(find-pkg-share stack_master)/config/livox_$(var livox_model).json" />
-    </node>
 </launch>

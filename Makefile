@@ -24,6 +24,7 @@ export_env: ## Write the .env file (asks for settings, detects the platform)
 	@printf "Enter ROS_DOMAIN_ID [48]: " && read domain_id && echo "ROS_DOMAIN_ID=$${domain_id:-48}" > .env
 	@printf "Enter racecar_version [NUC5]: " && read racecar_version && echo "RACECAR_VERSION=$${racecar_version:-NUC5}" >> .env
 	@printf "Use VIO (RealSense + Basalt)? [false]: " && read use_vio && echo "USE_VIO=$${use_vio:-false}" >> .env
+	@printf "Use Hokuyo 2D lidar? [true]: " && read use_hokuyo && echo "USE_HOKUYO=$${use_hokuyo:-true}" >> .env
 	@printf "Use Livox 3D lidar? [false]: " && read use_livox && echo "USE_LIVOX=$${use_livox:-false}" >> .env
 	@echo "HOST_UID=$(shell id -u)" >> .env
 	@echo "HOST_GID=$(shell id -g)" >> .env

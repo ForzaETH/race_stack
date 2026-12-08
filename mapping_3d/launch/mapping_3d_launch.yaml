@@ -1,0 +1,27 @@
+launch:
+- arg:
+    name: racecar_version
+    default: $(env RACECAR_VERSION)
+- arg:
+    name: map_name
+    default: latest
+    description: Name of the map to be created
+
+- include:
+    file: $(find-pkg-share stack_master)/launch/teleop_launch.xml
+    arg:
+    - name: racecar_version
+      value: $(var racecar_version)
+    - name: use_livox
+      value: 'true'
+
+- node:
+    pkg: mapping_3d
+    exec: mapping_3d_node
+    name: mapping_3d_node
+    output: screen
+    param:
+    - name: map_name
+      value: $(var map_name)
+    - name: glim_config
+      value: $(find-pkg-share stack_master)/config/slam/glim/config
