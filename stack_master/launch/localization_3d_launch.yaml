@@ -1,0 +1,26 @@
+launch:
+- arg:
+    name: racecar_version
+    default: $(env RACECAR_VERSION)
+
+- include:
+    file: $(find-pkg-share stack_master)/launch/teleop_launch.xml
+    arg:
+    - name: racecar_version
+      value: $(var racecar_version)
+    - name: use_livox
+      value: 'true'
+
+- node:
+    pkg: localization_3d
+    exec: livox_g_to_mps2
+    name: livox_g_to_mps2
+    output: screen
+
+- node:
+    pkg: rko_lio
+    exec: online_node
+    name: rko_lio
+    output: screen
+    param:
+    - from: $(find-pkg-share stack_master)/config/rko_lio.yaml

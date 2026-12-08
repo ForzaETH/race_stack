@@ -1,0 +1,25 @@
+/**:
+  ros__parameters:
+    base_frame: livox_frame
+    lidar_frame: livox_frame
+    imu_frame: livox_frame
+    lidar_topic: /livox/lidar
+    imu_topic: /livox/imu_mps2
+    extrinsic_imu2base_quat_xyzw_xyz: [0.0, 0.0, 0.0, 1.0, 0.011, 0.02329, -0.04412]
+    extrinsic_lidar2base_quat_xyzw_xyz: [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+    # map -> odom -> base_link -> livox_frame -> rko_odom
+    odom_frame: rko_odom
+    invert_odom_tf: true
+    odom_topic: /rko_lio/odometry
+    deskew: true
+    initialization_phase: true
+    double_downsample: true
+    voxel_size: 0.25
+    min_range: 0.3
+    max_range: 50.0
+    max_correspondence_distance: 0.5
+    max_scan_delta_sec: 3.0
+    min_icp_keypoints: 100
+    max_num_threads: 2
+    publish_deskewed_scan: false
+    publish_local_map: false
