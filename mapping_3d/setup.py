@@ -12,7 +12,6 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        (os.path.join('share', package_name, 'launch'), glob('launch/*.yaml')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -22,7 +21,8 @@ setup(
     license='MIT',
     entry_points={
         'console_scripts': [
-            'mapping_3d_node = mapping_3d.mapping_3d_node:main'
+            'mapping_3d_node = mapping_3d.mapping_3d_node:main',
+            'map_server_3d = mapping_3d.map_server_3d:main'
         ],
     },
 )

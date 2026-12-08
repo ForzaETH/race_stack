@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import signal
 from pathlib import Path
@@ -6,8 +7,17 @@ import numpy as np
 import open3d as o3d
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
+from rclpy.parameter import Parameter
 from rclpy.node import Node
 from std_srvs.srv import Trigger
+from rclpy.qos import QoSProfile, DurabilityPolicy
+from sensor_msgs.msg import PointCloud2, PointField
+from sensor_msgs_py.point_cloud2 import create_cloud
+from std_msgs.msg import Header
+
+from stack_master.qos import LATCHED_QOS
+from mapping_3d.map_server_3d import MapServer3D
 
 
 class Mapping3DNode(Node):
@@ -19,7 +29,14 @@ class Mapping3DNode(Node):
 
         self.map_dir = Path(os.environ['MAPS_DIR']) / self.map_name
         self.bag_dir = self.map_dir / 'bag'
-        self.map_dir.mkdir(parents=True, exist_ok=True)
+
+        if self.map_name == 'latest' and self.map_dir.exists():
+            backup_dir = Path(os.environ['MAPS_DIR']) / 'backup'
+            if backup_dir.exists():
+                shutil.rmtree(backup_dir)
+            shutil.move(str(self.map_dir), str(backup_dir))
+
+        self.map_dir.mkdir(parents=True)
 
         # Bag the data and build the map offline
         self.finished = False
@@ -76,9 +93,19 @@ def dump_to_pcd(dump_dir, pcd_path):
 def main(args=None):
     rclpy.init(args=args)
     node = Mapping3DNode()
-    while rclpy.ok() and not node.finished:
-        rclpy.spin_once(node)
-    if node.finished:
+    try:
+        # Collect data in real time
+        while not node.finished:
+            rclpy.spin_once(node)
+
+        # Build and save map
         node.build_map()
+        map_name = node.map_name
+        node.destroy_node()
+
+        # Publish map for visualization
+        node = MapServer3D(parameter_overrides=[Parameter('map_name', value=map_name)])
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
     node.destroy_node()
-    rclpy.shutdown()
