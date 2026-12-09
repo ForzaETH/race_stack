@@ -1,0 +1,20 @@
+# Car model: meaning of every key in forza_config/car.py (CarConfig). Written by car_setup (step in brackets).
+m: null  # [geometry]
+Iz: null  # [geometry]
+lf: null  # [geometry]
+lr: null  # [geometry]
+wheelbase: null  # [geometry]
+width_m: null  # [geometry]
+h_cg: null  # [geometry]
+a_max: null  # [motor] = actuation_manager limits: the planners plan within what the car may drive
+a_min: null  # [motor]
+v_max: null  # [motor]
+v_min: null  # [motor]
+C_0d: null  # [servo] = steering_angle_to_servo_offset
+C_d: null  # [servo] = steering_angle_to_servo_gain
+C_0v: null  # [motor] = speed_to_erpm_offset
+C_v: null  # [motor, servo] = speed_to_erpm_gain
+tau_steer: null  # [servo]
+max_steering_angle: null  # [servo]
+min_radius_curv_m: null  # [servo]
+max_steering_velocity: null  # [servo]
