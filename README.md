@@ -68,6 +68,11 @@ sudo chmod 666 /dev/input/js0
 sudo chmod 666 /dev/input/event*
 ```
 
+If the RealSense fails to start (IMU `Permission denied` on `scan_elements/*`, or
+no frames arrive), the host is missing the RealSense udev rules. See
+[`.install_utils/README.md`](./.install_utils/README.md#realsense-host-setup-vio-only).
+Also confirm the camera is on a USB 3 port with `lsusb -t`.
+
 ## Citing ForzaETH Race Stack
 
 If you found our race stack helpful in your research, we would appreciate if you cite it as follows:

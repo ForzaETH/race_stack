@@ -3,11 +3,12 @@
 <package format="3">
   <name>longitudinal_sysid_ros</name>
   <version>0.1.0</version>
-  <description>Longitudinal identification experiments that command the VESC directly</description>
+  <description>Longitudinal identification experiments, driven by the autonomous deadman</description>
   <maintainer email="contact@forzaeth.ch">ForzaETH</maintainer>
   <license>MIT</license>
 
   <depend>rclpy</depend>
+  <exec_depend>ackermann_msgs</exec_depend>
   <exec_depend>ros2launch</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
