@@ -27,7 +27,7 @@
     ndt_resolution: 0.5
     scan_min_range: 0.3
     scan_max_range: 60.0
-    continuous_time_deskew_mode: imu_pose_history
+    continuous_time_deskew_mode: lidar_constant_velocity  # imu_pose_history never had IMU up to scan end live: deskew never ran
     cloud_queue_depth: 10
 
     # acceptance
