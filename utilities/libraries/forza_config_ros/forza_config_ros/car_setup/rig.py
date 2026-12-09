@@ -7,6 +7,7 @@ import math
 import statistics
 import os
 import select
+import signal
 import subprocess
 import sys
 import termios
@@ -62,12 +63,15 @@ class Rig:
         self.imu_seen = self.core_seen = False
 
         # the drivers take a moment to start: without this the first readings would be the zeros above
-        end = time.monotonic() + 10.0
-        while not (self.imu_seen and self.core_seen):
-            if time.monotonic() > end:
-                self.close()
-                raise SystemExit('no data from the VESC after 10 s: is it connected (/dev/sensors/vesc)?')
-            self.send(0.5)
+        try:
+            end = time.monotonic() + 10.0
+            while not (self.imu_seen and self.core_seen):
+                if time.monotonic() > end:
+                    raise SystemExit('no data from the VESC after 10 s: is it connected (/dev/sensors/vesc)?')
+                self.send(0.5)
+        except BaseException:  # also Ctrl+C: the callers' finally only covers a Rig that was built
+            self.close()
+            raise
 
     def _imu(self, msg):
         w = msg.angular_velocity
@@ -141,8 +145,28 @@ class Rig:
     def close(self) -> None:
         self.node.destroy_node()
         rclpy.shutdown()
-        self.driver.terminate()
-        self.lidar.terminate()
+        for proc in (self.driver, self.lidar):
+            _stop(proc)
+
+
+def _stop(proc: subprocess.Popen) -> None:
+    """Stop a `ros2 run` and the node it started. Signalling only the wrapper is not enough: on SIGTERM
+    it exits without passing it on, and the node keeps running. Both share the group of start_new_session."""
+    def alive() -> bool:
+        proc.poll()  # reap the wrapper, or it stays in the group as a zombie
+        try:
+            os.killpg(proc.pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+
+    for sig, grace in ((signal.SIGINT, 3.0), (signal.SIGKILL, 1.0)):
+        if not alive():
+            return
+        os.killpg(proc.pid, sig)
+        end = time.monotonic() + grace
+        while alive() and time.monotonic() < end:
+            time.sleep(0.05)
 
 
 def hold_until_enter(rig: Rig, servo: float, prompt: str) -> None:
@@ -153,10 +177,11 @@ def hold_until_enter(rig: Rig, servo: float, prompt: str) -> None:
     sys.stdin.readline()
 
 
-def nudge(rig: Rig, value: float, prompt: str):
-    """Left/right: move the servo. Up/down: drive forward/back and measure. Enter: accept.
+def nudge(rig: Rig, value: float, prompt: str, left: int = 1):
+    """Left/right: steer the wheels that way. Up/down: drive forward/back and measure. Enter: accept.
+    left: +1 if a higher servo value steers left, -1 if lower does (depends on the servo mounting).
     Returns the servo value and the curvature last measured at it (None if not driven since the last nudge)."""
-    print(f'\n{prompt}\n  left/right: -/+{STEP}   up/down: drive {RUN_TIME:.0f} s forward/back   Enter: accept')
+    print(f'\n{prompt}\n  left/right: steer   up/down: drive {RUN_TIME:.0f} s forward/back   Enter: accept')
     fd = sys.stdin.fileno()
     old = termios.tcgetattr(fd)
     tty.setcbreak(fd)
@@ -170,7 +195,7 @@ def nudge(rig: Rig, value: float, prompt: str):
             if key in (b'\n', b'\r'):
                 return value, curvature
             if key in (LEFT, RIGHT):
-                value = min(max(value + (STEP if key == RIGHT else -STEP), 0.0), 1.0)
+                value = min(max(value + left * (STEP if key == LEFT else -STEP), 0.0), 1.0)
                 curvature = None
                 print(f'\r  servo {value:.3f}          ', end='', flush=True)
             elif key in (UP, DOWN):

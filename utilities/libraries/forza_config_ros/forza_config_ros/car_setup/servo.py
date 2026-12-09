@@ -153,7 +153,8 @@ def run(args) -> None:
                 lock[side], curvature[side] = nudge(
                     rig, lock.get(side, s0),
                     f'{side.upper()} LOCK: nudge to just before the servo buzzes, then drive up and down '
-                    '(forward and back) to measure.')
+                    '(forward and back) to measure.',
+                    left=1 if slope > 0 else -1)  # curvature > 0 is left, so the slope says which way is left
 
         delta = {side: math.atan(wheelbase * abs(curvature[side])) for side in lock}
         gain = (lock['left'] - lock['right']) / (delta['left'] + delta['right'])
