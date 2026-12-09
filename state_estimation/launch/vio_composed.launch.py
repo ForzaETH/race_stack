@@ -113,6 +113,8 @@ def launch_setup(context, *args, **kwargs):
         executable='basalt_to_ekf_node',
         name='basalt_to_ekf',
         output='screen',
+        # numpy's OpenBLAS worker threads busy-wait between the tiny 3x3 products: ~3 cores burnt for nothing
+        additional_env={'OPENBLAS_NUM_THREADS': '1'},
         parameters=[{
             'input_topic': '/basalt/odomimu',
             'output_topic': LaunchConfig('odom_topic'),
