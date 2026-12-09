@@ -57,24 +57,42 @@ class Mapping3DNode(Node):
 
     def build_map(self):
         dump_dir = self.map_dir / 'glim_dump'
-        # Run GLIM to build the map, offline as a second step
         subprocess.run([
             'ros2', 'run', 'glim_ros', 'glim_rosbag', str(self.bag_dir), '--ros-args',
             '-p', f'config_path:={self.glim_config}',
             '-p', f'dump_path:={dump_dir}',
             '-p', 'auto_quit:=true',
+            '-r', '/livox/imu:=/glim_rosbag/unused_live_imu',
+            '-r', '/livox/lidar:=/glim_rosbag/unused_live_lidar',
         ], check=True)
         pcd_path = self.map_dir / f'{self.map_name}.pcd'
         dump_to_pcd(dump_dir, pcd_path)
         self.get_logger().info(f'Map saved to {pcd_path}')
 
 
+def start_pose_inverse(dump_dir):
+    """Transform from GLIM's world into the map frame: origin at the first LiDAR pose.
+
+    GLIM's world origin is not where the LiDAR started, but localization starts at the map
+    origin. Only translation and yaw are removed so the map stays gravity aligned.
+    """
+    t, x, y, z, qx, qy, qz, qw = np.loadtxt(dump_dir / 'traj_lidar.txt', ndmin=2)[0]
+    yaw = np.arctan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
+    c, s = np.cos(yaw), np.sin(yaw)
+    R = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    T = np.eye(4)
+    T[:3, :3] = R.T
+    T[:3, 3] = -R.T @ np.array([x, y, z])
+    return T
+
+
 def dump_to_pcd(dump_dir, pcd_path):
+    T_map_world = start_pose_inverse(dump_dir)
     xyz, intensity = [], []
     for submap in sorted(dump_dir.glob('[0-9]*')):
         lines = (submap / 'data.txt').read_text().splitlines()
         i = next(n for n, line in enumerate(lines) if line.startswith('T_world_origin'))
-        T = np.loadtxt(lines[i + 1:i + 5])
+        T = T_map_world @ np.loadtxt(lines[i + 1:i + 5])
         p = np.fromfile(submap / 'points_compact.bin', dtype=np.float32).reshape(-1, 3)
         xyz.append(p @ T[:3, :3].T + T[:3, 3])
         intensity.append(np.fromfile(submap / 'intensities_compact.bin', dtype=np.float32))
