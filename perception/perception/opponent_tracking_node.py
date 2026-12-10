@@ -70,15 +70,7 @@ class OpponentTrackingNode(Node):
                                        length=o.length, width=o.width, heading=o.heading)
                         for o in msg.detections]
         self.tracks, self.next_id = ot.step_tracks(self.tracks, observations, t, self.track_length, self.next_id,
-                                                   std_s=self.params.meas_std_s, std_d=self.params.meas_std_d,
-                                                   coast_max=self.params.coast_max,
-                                                   merge_length=self.length_max, merge_width=self.width_max,
-                                                   heading_alpha=self.params.heading_alpha,
-                                                   t_static=self.params.static_min_time,
-                                                   static_spread=self.params.static_max_spread,
-                                                   ego=self.ego, t_fast=self.params.static_fast_time,
-                                                   path_half_width=self.params.path_half_width,
-                                                   fast_range=self.params.fast_range)
+                                                   self.params, self.length_max, self.width_max, ego=self.ego)
         self.publish_tracks(t)
 
     def raceline_heading(self, s: float) -> float:
@@ -106,9 +98,16 @@ class OpponentTrackingNode(Node):
         return float(sd[0, 0] % self.track_length), float(sd[1, 0])
 
     def car_obstacle(self, tr: ot.Track, dt: float) -> tuple[Obstacle, np.ndarray]:
-        """A car: predicted to now, centre along its heading, extent from the size rules. Returns it and its map xy."""
+        """
+        A car: predicted to now for dynamic tracks, centre along its heading, extent from the size rules.
+        Returns it and its map xy.
+        """
         assert self.track_length is not None and self.converter is not None
-        x, _ = ot.kf_predict(tr.x.copy(), tr.P.copy(), dt, self.track_length)
+        x = tr.x.copy()
+        if tr.mode == ot.Mode.MOVING:
+            x, _ = ot.kf_predict(x, tr.P.copy(), dt, self.track_length)   # moving: predict to now (latency)
+        else:
+            x[2:] = 0.0  # obstacle was never seen moving, don't assume it's dynamic and extrapolate a speed
         s_rear, d_rear, vs, vd = (float(v) for v in x)
 
         # The centre lies half a nominal car ahead of the rear ALONG THE CAR'S HEADING (smoothed L-shape fit),
@@ -126,7 +125,7 @@ class OpponentTrackingNode(Node):
         o.s_end = (s_rear + self.length_max) % self.track_length     # conservative: longest legal car
         o.d_left, o.d_right = d + half_width, d - half_width
         o.size = max(self.length_max, self.width_max)
-        o.is_static = not tr.dynamic
+        o.is_static = tr.mode != ot.Mode.MOVING
         o.is_visible = tr.t_last_hit == tr.t                         # detected in the latest scan
         return o, np.asarray(self.converter.get_cartesian(s, d))
 
@@ -159,7 +158,7 @@ class OpponentTrackingNode(Node):
 
             # Static object of any size: still long enough (static_min_time, or static_fast_time in our path), published
             # with its accumulated box
-            if tr.static_confirmed and not tr.dynamic and tr.extent is not None:
+            if tr.mode == ot.Mode.STATIC:
                 o = self.static_obstacle(tr)
                 xy = np.asarray(self.converter.get_cartesian(o.s_center, o.d_center))
             # Car-shaped (moving, or not yet confirmed static): face >= ~12 cm, not wider than a car
@@ -170,7 +169,7 @@ class OpponentTrackingNode(Node):
                 continue
 
             obstacle_list.append(o)
-            viz_tracks.append((tr.id, xy, tr.dynamic, o.is_visible))
+            viz_tracks.append((tr.id, xy, tr.mode == ot.Mode.MOVING, o.is_visible))
 
         msg = ObstacleArray()
         msg.header = Header(stamp=now.to_msg(), frame_id="map")

@@ -4,7 +4,7 @@ name: race_stack_${USER}
 services:
   race_stack:
     container_name: forzaeth_devcontainer_$USER
-    image: race_stack:humble_$USER
+    image: &race_stack_image race_stack:humble_$USER
     runtime: ${DOCKER_RUNTIME:-runc}
     network_mode: host
     ipc: host
@@ -35,6 +35,7 @@ services:
       - RMW_IMPLEMENTATION=rmw_zenoh_cpp
       - RACECAR_VERSION=${RACECAR_VERSION:-NUC5}
       - USE_VIO=${USE_VIO:-false}
+      - MAPS_DIR=/home/${USER}/ws/src/race_stack/maps
 
   # NoVNC container also as a service to always have a access to a GUI
   # Fixed ports and UID work as long as multiple instances are not run
@@ -60,6 +61,27 @@ services:
       - |
         echo '<meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true&resize=scale">' > /usr/share/novnc/index.html
         exec /start_vnc.sh
+
+  # Foxglove bridge (ws://<host>:<FOXGLOVE_PORT>)
+  # Requires restarting on new message definition (docker restart ...)
+  foxglove_bridge:
+    image: *race_stack_image
+    pull_policy: never
+    container_name: forzaeth_foxglove_bridge_$USER
+    depends_on:
+      - race_stack
+    network_mode: host
+    restart: "no"
+    volumes:
+      - ws:/home/${USER}/ws:ro
+      - ./:/home/${USER}/ws/src/race_stack:ro
+    command: >
+      bash -c "source /opt/ros/$$ROS_DISTRO/setup.bash
+      && if [ -f ~/ws/install/setup.bash ]; then source ~/ws/install/setup.bash; fi
+      && exec ros2 launch foxglove_bridge foxglove_bridge_launch.xml address:=${FOXGLOVE_ADDRESS:-0.0.0.0} port:=${FOXGLOVE_PORT:-8765}"
+    environment:
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-48}
+      - RMW_IMPLEMENTATION=rmw_zenoh_cpp
 
 # Volume for build cache. Docker storage instead of host mounted
 # avoids corruption issues on VMs (MacOS). Also faster.

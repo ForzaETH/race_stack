@@ -1,0 +1,11 @@
+constant_speed:
+  ros__parameters:
+    speed: 2.0           # [m/s] clipped by actuation_manager speed_min / speed_max in vesc.yaml.
+                         # Can be changed at runtime, from the next run
+    drive_time: 5.0      # [s] includes the acceleration, speed / max_acceleration (vesc.yaml).
+                         # The car covers about speed * (drive_time - speed / (2 max_acceleration))
+    stop_time: 3.0       # [s] at least speed / max_deceleration (vesc.yaml), for the highest speed
+                         # you will set (3 s: up to 7.5 m/s at 2.5 m/s^2), so the car stops
+                         # at max_deceleration; a shorter one ends with an abrupt 0 speed command
+    deadman_button: 5    # same as autonomous_deadman_button in vesc.yaml
+    joy_timeout: 0.2     # [s]

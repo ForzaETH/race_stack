@@ -38,7 +38,7 @@ opponent_tracking:
       element_bounds<>: [0.05, 2.0]
   heading_alpha:
     type: double
-    default_value: 0.7
+    default_value: 0.2
     description: "Smoothing of the track heading (L-shape fit, map frame): weight of each new scan. Keep high: smoothing lags in corners. Centre = rear + half a car along it"
     read_only: true
     validation:
@@ -92,3 +92,80 @@ opponent_tracking:
     read_only: true
     validation:
       gt<>: [0.0]
+  gate:
+    type: double
+    default_value: 9.21
+    description: "Association gate on the NIS (chi-square, 2 dof: 9.21 = 99 %)"
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  gate_max_ds:
+    type: double
+    default_value: 0.6
+    description: "A detection further than this along the track from a track's prediction is never assigned to it, however uncertain the prediction (coasting tracks otherwise grab wall pieces) [m]"
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  gate_max_dd:
+    type: double
+    default_value: 0.4
+    description: "Same across the track [m]"
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  max_tracks:
+    type: int
+    default_value: 8
+    description: "Most tracks at once; new ones are not started beyond this"
+    read_only: true
+    validation:
+      gt<>: [0]
+  moving_min_speed:
+    type: double
+    default_value: 0.8
+    description: "A track becomes MOVING when it moves forward along the track faster than this (only while ahead of us) [m/s]"
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  moving_stop_speed:
+    type: double
+    default_value: 0.2
+    description: "A MOVING track stops being moving below this speed along the track [m/s]"
+    read_only: true
+    validation:
+      gt_eq<>: [0.0]
+  motion_window:
+    type: double
+    default_value: 0.5
+    description: "Speed along the track is measured over the detections of the last this many seconds [s]"
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  motion_min_span:
+    type: double
+    default_value: 0.45
+    description: "No speed (mode kept) unless the detections in the window span at least this long [s]"
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  footprint_keep:
+    type: int
+    default_value: 200
+    description: "Static footprint: number of most recent boxes kept"
+    read_only: true
+    validation:
+      gt<>: [0]
+  footprint_quantile:
+    type: double
+    default_value: 0.8
+    description: "Static footprint: each edge is this quantile of the kept boxes (rare bad scans are ignored)"
+    read_only: true
+    validation:
+      bounds<>: [0.5, 1.0]
+  footprint_min_front:
+    type: int
+    default_value: 10
+    description: "Static footprint: scans the far end must be seen in, else the depth is assumed to be a max-length car"
+    read_only: true
+    validation:
+      gt_eq<>: [0]

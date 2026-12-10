@@ -1,8 +1,8 @@
 # Real cars. All parameters and their defaults: perception/config/*_parameters.yaml
-# Opponent size = competition rules (568 x 296 mm +-10 %).
-# Testing against the Yokomo RS2.0 (0.45 x 0.19, outside the rules): use [0.43, 0.47] and [0.18, 0.20] instead.
+# Opponent size: currently the Yokomo RS2.0 (0.45 x 0.19, outside the rules).
+# For a rules-size opponent (568 x 296 mm +-10 %) use [0.511, 0.625] and [0.266, 0.326] instead.
 
 /**/opponent_tracking:
   ros__parameters:
-    car_length_range: [0.511, 0.625]
-    car_width_range: [0.266, 0.326]
+    car_length_range: [0.43, 0.47]   # Yokomo RS2.0
+    car_width_range: [0.18, 0.20]

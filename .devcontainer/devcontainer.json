@@ -1,21 +1,30 @@
 {
     "name": "ForzaETH Race Stack Humble",
-    "dockerComposeFile": "../docker-compose.yaml",
+    "dockerComposeFile": [
+        "../docker-compose.yaml",
+        "docker-compose.local.yaml"
+    ],
     "service": "race_stack",
     "runServices": [
         "race_stack",
-        "novnc"
+        "novnc",
+        "foxglove_bridge"
     ],
     "forwardPorts": [
-        21800
+        21800,
+        8765
     ],
     "portsAttributes": {
         "21800": {
             "label": "noVNC",
             "onAutoForward": "notify"
+        },
+        "8765": {
+            "label": "Foxglove",
+            "onAutoForward": "notify"
         }
     },
-    "initializeCommand": "/bin/bash -c 'source ${localWorkspaceFolder}/.devcontainer/xauth_setup.sh'",
+    "initializeCommand": "bash ${localWorkspaceFolder}/.install_utils/initialize_command.sh",
     "workspaceFolder": "/home/${localEnv:USER}/ws/src/race_stack/",
     "customizations": {
         "vscode": {

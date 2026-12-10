@@ -1,0 +1,23 @@
+<launch>
+    <!-- Standalone: starts teleop (VESC driver, joystick, manual driving, sensors, RealSense camera) and VIO itself.
+         Do NOT run base_system with it.
+         Drives the car straight at a constant speed, then stops. Hold the autonomous deadman to start, release and
+         hold again to repeat. Drive by hand in between with the human deadman. Record a bag meanwhile -->
+    <arg name="racecar_version" default="$(env RACECAR_VERSION)" description="'NUCx'" />
+    <arg name="param_file" default="$(find-pkg-share longitudinal_sysid_ros)/config/constant_speed.yaml" />
+
+    <!-- as in base_system: the experiment commands /drive through actuation_manager -->
+    <include file="$(find-pkg-share stack_master)/launch/teleop_launch.xml">
+        <arg name="racecar_version" value="$(var racecar_version)" />
+        <arg name="use_vio" value="true" />
+    </include>
+
+    <!-- VIO, for the speed of the car on /basalt/odom. Same as base_system with USE_VIO=true -->
+    <include file="$(find-pkg-share state_estimation)/launch/vio_composed.launch.py">
+        <arg name="racecar_version" value="$(var racecar_version)" />
+    </include>
+
+    <node pkg="longitudinal_sysid_ros" exec="constant_speed_node" name="constant_speed" output="screen">
+        <param from="$(var param_file)" />
+    </node>
+</launch>

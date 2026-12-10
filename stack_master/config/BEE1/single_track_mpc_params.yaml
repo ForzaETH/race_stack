@@ -1,0 +1,73 @@
+##########################
+# Controller settings    #
+##########################
+N: 20
+t_delay: 0.0025 #0.01
+steps_delay: 3
+use_steering_servo: false # true: first-order servo lag on car_model tau_steer, input is a commanded angle
+MPC_freq: 20 #40
+
+track_safety_margin: 0.25 #0.25
+track_max_width: 1000.0 #1e3 [m]
+overtake_d: 1.0
+
+
+##########################
+# Cost function settings #
+##########################
+qjerk: 0.01 #acceleration cost
+qjerk_start: 0.01 #acceleration cost at the start mode
+qddelta: 0.5 #ddelta cost
+qadv: 0.0 #1e-5
+qn: 40 #40 # 4 for vy minimization
+qalpha: 0.1 #50 # NOTE: actually make the problem quite unstable! # 100 for vy minimization
+qv: 10.0 #2e-2 #2e-1 velocity cost (linear, for velocity maximization)
+qv_start: 20.0 #2e-2 #2e-1 velocity cost at the start mode
+
+Zl: 1000.0 #100 quadratic coefficient state slack variable
+Zu: 1000.0 #100 quadratic coefficient input slack variable
+zl: 100.0 #100 linear coefficient state slack variable
+zu: 100.0 #100 linear coefficient input slack variable
+
+#####################
+# Model constraints #
+#####################
+#state bounds
+delta_min: -0.3894 # written by car_setup
+delta_max: 0.4219 # written by car_setup
+v_min: 0.5 # minimum velocity [m/s]
+v_max: 10.0 # written by car_setup
+a_min: -5.0 # written by car_setup
+a_min_start: -5.0 # written by car_setup
+a_max: 5.0  # written by car_setup
+a_max_start: 5.0  # written by car_setup
+
+
+# input bounds
+ddelta_min: -6.53 # written by car_setup
+ddelta_max: 6.53 # written by car_setup
+jerk_min: -50.0
+jerk_max: 50.0
+
+# nonlinear constraint
+# numbers are too high because the approximation severely underestimates the actual values
+alat_max: 5.0  #12 maximum lateral force [m/s^1]
+alat_max_start: 10.0  #12 maximum lateral force at the start mode [m/s^1]
+
+#####################
+# Cost Flags #
+#####################
+vy_minimization: false # If true, the cost function will minimize the lateral velocity
+adv_maximization: false
+
+#####################
+# constraints flags #
+#####################
+combined_constraints: ellipse   # ellipse/diamond/anything else for None
+
+# model flags #
+load_transfer: true
+correct_v_y_dot: true
+
+# terminal cost multiplier #
+terminal_multiplier: 1.0

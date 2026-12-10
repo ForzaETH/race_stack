@@ -15,7 +15,7 @@ fi
 
 map_name=${2:-$(ros2 param get /sector_tuner map_name 2>/dev/null | sed -n 's/^String value is: //p')}
 map_name=${map_name:-latest}
-map_dir=$repo/stack_master/maps/$map_name
+map_dir=${MAPS_DIR:?MAPS_DIR is not set, see docker-compose.yaml}/$map_name
 [ -d "$map_dir" ] || { echo "map $map_dir not found" >&2; exit 1; }
 echo "recording to $out with map $map_name"
 
