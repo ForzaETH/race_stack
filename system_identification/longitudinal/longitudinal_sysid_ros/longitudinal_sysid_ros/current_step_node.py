@@ -60,7 +60,7 @@ class CurrentStepNode(Node):
         # steady time on purpose, never sim time: this drives hardware, and so does the deadman
         # timeout
         self.create_timer(1.0 / 100, self.step, clock=Clock(clock_type=ClockType.STEADY_TIME))
-        self.get_logger().warn(
+        self.get_logger().warning(
             f"Hold button {self.params['deadman_button']} to start: {self.params['current']} A "
             f"for {self.params['accel_time']} s, then {self.params['brake_current']} A brake "
             f"for {self.params['brake_time']} s. Release to brake. Release and hold again to "
@@ -88,7 +88,7 @@ class CurrentStepNode(Node):
             names = {'drive': 'current', 'stop': 'brake'}
             self.get_logger().info(f"Phase: {names.get(command, command)}")
             if command == 'done':
-                self.get_logger().warn("Done: release and hold the button again to repeat")
+                self.get_logger().warning("Done: release and hold the button again to repeat")
             self.last_command = command
         # after a run the VESC driver sees the current commands end, and holds the car at 0 erpm
         # until manual speed commands arrive

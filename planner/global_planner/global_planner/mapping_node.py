@@ -167,7 +167,7 @@ class MappingNode(Node):
         self.get_logger().info(f"Saving Map '{self.map_name}'...")
 
         if self.initial_position is None:
-            self.get_logger().warn(
+            self.get_logger().warning(
                 f"No {self.map_frame}->{self.base_frame} transform was ever seen; "
                 "saving the map with initial_pose (0, 0, 0).")
             self.initial_position = (0.0, 0.0, 0.0)

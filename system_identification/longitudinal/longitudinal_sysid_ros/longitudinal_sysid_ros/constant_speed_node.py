@@ -54,7 +54,7 @@ class ConstantSpeedNode(Node):
         # steady time on purpose, never sim time: this drives hardware, and so does the deadman
         # timeout. Faster than actuation_manager's command_timeout
         self.create_timer(1.0 / 50, self.step, clock=Clock(clock_type=ClockType.STEADY_TIME))
-        self.get_logger().warn(
+        self.get_logger().warning(
             f"Hold button {self.params['deadman_button']} to start: "
             f"{self.params['speed']} m/s for {self.params['drive_time']} s, including the "
             f"acceleration, then stop for {self.params['stop_time']} s. Release to stop. Release "
@@ -69,7 +69,7 @@ class ConstantSpeedNode(Node):
                 return SetParametersResult(successful=False, reason='speed must be positive')
         for param in params:
             self.params['speed'] = param.value
-            self.get_logger().warn(f"Speed set to {param.value} m/s, from the next run")
+            self.get_logger().warning(f"Speed set to {param.value} m/s, from the next run")
         return SetParametersResult(successful=True)
 
     def joy_cb(self, msg):
@@ -92,7 +92,7 @@ class ConstantSpeedNode(Node):
             else:
                 self.get_logger().info(f"Phase: {command}")
             if command == 'done':
-                self.get_logger().warn("Done: release and hold the button again to repeat")
+                self.get_logger().warning("Done: release and hold the button again to repeat")
             self.last_command = command
         # outside a run nothing is published: actuation_manager sees no fresh command, and stops
         speeds = {'drive': self.run_speed, 'stop': 0.0}

@@ -301,7 +301,7 @@ class LocalPlanner(Node):
 
         # If the last valid points have been reset, then we just pass the global waypoints
         else:
-            self.get_logger().warn("[Local Planner] No valid avoidance waypoints, passing global waypoints")
+            self.get_logger().warning("[Local Planner] No valid avoidance waypoints, passing global waypoints")
             pass
 
         return splini_glob
@@ -368,7 +368,7 @@ class LocalPlanner(Node):
         try:
             tf = self.tf_buffer.lookup_transform("odom", "map", Time())
         except tf2_ros.TransformException as e:
-            self.get_logger().warn(f"[Local Planner] map->odom lookup failed: {e}", throttle_duration_sec=1.0)
+            self.get_logger().warning(f"[Local Planner] map->odom lookup failed: {e}", throttle_duration_sec=1.0)
             return None
         t = tf.transform.translation
         r = tf.transform.rotation
@@ -414,7 +414,7 @@ class LocalPlanner(Node):
             loc_markers.markers.append(mrk)
 
         if len(loc_wpnts.wpnts) == 0:
-            self.get_logger().warn("[Local Planner] No local waypoints published...", throttle_duration_sec=1.0)
+            self.get_logger().warning("[Local Planner] No local waypoints published...", throttle_duration_sec=1.0)
         else:
             self.loc_wpnt_pub.publish(loc_wpnts)
 
@@ -435,7 +435,7 @@ class LocalPlanner(Node):
         try:
             tf = self.tf_buffer.lookup_transform("map", self.odom.header.frame_id, Time())
         except tf2_ros.TransformException as e:
-            self.get_logger().warn(f"[Local Planner] map->{self.odom.header.frame_id} lookup failed: {e}",
+            self.get_logger().warning(f"[Local Planner] map->{self.odom.header.frame_id} lookup failed: {e}",
                                    throttle_duration_sec=1.0)
             return False
         t = tf.transform.translation

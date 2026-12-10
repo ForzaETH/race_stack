@@ -23,7 +23,7 @@ class Carstate(Node):
         try:
             trans = self.tf_buffer.lookup_transform('map', 'base_link', rclpy.time.Time())
         except Exception as e:
-            self.get_logger().warn(f"map->base_link lookup failed: {e}", throttle_duration_sec=1.0)
+            self.get_logger().warning(f"map->base_link lookup failed: {e}", throttle_duration_sec=1.0)
             return
         msg = PoseStamped()
         msg.header = trans.header

@@ -28,7 +28,7 @@ class GlobalParams(rclpy.node.Node):
 
         # Iterate over each parameter in this node
         for param in params:
-            self.get_logger().warn(f"{param.name} [{param.type_}]: {param.value}")
+            self.get_logger().warning(f"{param.name} [{param.type_}]: {param.value}")
         return SetParametersResult(successful=True)
 
 

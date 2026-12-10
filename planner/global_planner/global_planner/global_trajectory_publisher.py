@@ -76,7 +76,7 @@ class GlobalRepublisher(Node):
                     self.glb_sp_markers, self.glb_sp_wpnts, self.track_bounds
                 ) = read_global_waypoints(map_dir=map_path)
             except FileNotFoundError:
-                self.get_logger().warn(f"{map_path} param not found. Not publishing")
+                self.get_logger().warning(f"{map_path} param not found. Not publishing")
         else:
             self.get_logger().info(f"global_trajectory_publisher did not find any map_path param {map_path}")
 

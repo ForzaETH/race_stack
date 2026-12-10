@@ -104,7 +104,7 @@ class GlobalPlannerNode(Node):
         self.map_origin.y = map_info['origin'][1]
         self.initial_pose_missing = 'initial_pose' not in map_info
         if self.initial_pose_missing:
-            self.get_logger().warn(
+            self.get_logger().warning(
                 f"No 'initial_pose' in {self.map_name}.yaml, this is probably a hand-drawn map. "
                 "Projecting (0, 0) onto the track and keeping the extracted centerline direction.")
             self.initial_position = [0.0, 0.0, 0.0]
@@ -122,7 +122,7 @@ class GlobalPlannerNode(Node):
             ax1.imshow(skeleton, cmap='gray')
             plt.show()
         except Exception as e:
-            self.get_logger().warn(f"Could not display map plots, error: {e}")
+            self.get_logger().warning(f"Could not display map plots, error: {e}")
             
     def plan(self):
         """ Main function: Load, Process, Publish """
@@ -193,7 +193,7 @@ class GlobalPlannerNode(Node):
                                                                 show_plots=self.show_plots)
             dist_transform = None
         except IOError:
-            self.get_logger().warn('More than two track bounds detected with watershed algorithm')
+            self.get_logger().warning('More than two track bounds detected with watershed algorithm')
             self.get_logger().info('Trying with simple distance transform...')
             self.watershed = False
             bound_r_water = None
@@ -227,7 +227,7 @@ class GlobalPlannerNode(Node):
                 input_path=self.input_path, veh_params=self.veh_params, track_name=iqp_centerline_path, curv_opt_type='mincurv_iqp', safety_width=self.safety_width, plot=(
                     self.show_plots))
         except RuntimeError as e:
-            self.get_logger().warn(f"Error during iterative minimum curvature optimization, error: {e}")
+            self.get_logger().warning(f"Error during iterative minimum curvature optimization, error: {e}")
             self.get_logger().info('Try again later!')
             return False
 

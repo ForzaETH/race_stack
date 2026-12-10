@@ -22,7 +22,7 @@ class SteeringRampNode(Node):
         self.start = self.get_clock().now()
         self.warned = False
         self.create_timer(1.0 / 30, self.step)
-        self.get_logger().warn(f"Driving at {self.params['const_speed']} m/s, steering from "
+        self.get_logger().warning(f"Driving at {self.params['const_speed']} m/s, steering from "
                                f"{self.params['start_angle']} to {self.params['end_angle']} rad "
                                f"in {self.params['ramp_time']} s")
 
@@ -34,7 +34,7 @@ class SteeringRampNode(Node):
             msg.drive.speed = self.params['const_speed']
             msg.drive.steering_angle = self.params['end_angle'] * frac + self.params['start_angle'] * (1 - frac)
             if frac >= 0.9 and not self.warned:
-                self.get_logger().warn("Ending soon, stop the bag")
+                self.get_logger().warning("Ending soon, stop the bag")
                 self.warned = True
         else:
             # stop the car once the ramp is over
