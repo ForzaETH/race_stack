@@ -5,3 +5,4 @@ source /home/$USERNAME/ws/install/setup.bash
 alias sauce='source /opt/ros/${ROS_DISTRO}/setup.bash && source /home/${USERNAME}/ws/install/setup.bash && { [ -f /opt/basalt_ws/install/setup.bash ] && source /opt/basalt_ws/install/setup.bash; true; }'
 alias scripz='cd /home/${USERNAME}/ws/src/race_stack/stack_master/scripts'
 alias zenoh='cd /home/${USERNAME}/ws/src/race_stack/stack_master/scripts && ./run_zenoh.sh'
+pinta_map() { DISPLAY=:1800 pinta "$MAPS_DIR/$1/${2:-$1}.png" &>/dev/null & }
