@@ -8,11 +8,12 @@ Per detection message (step_tracks):
     - kf_predict                move every track to the time of the scan
     - anchor                    observation -> measurement of the rear centre, using the learned shape
     - nis_of, kf_update         match observations to tracks inside the gate (best first) and correct them
-    - update_static_evidence    confirmed static after standing still, accumulated box
-    - update_motion_class       static / dynamic from the motion along the track
+    - update_footprint          position history, when still robust box
+    - update_mode               UNKNOWN / STATIC / MOVING
 """
 
 from dataclasses import dataclass, field
+from enum import Enum
 import numpy as np
 
 
@@ -40,6 +41,12 @@ class Shape:
     widths: list = field(default_factory=list)
 
 
+class Mode(Enum):
+    UNKNOWN = 0
+    STATIC = 1
+    MOVING = 2
+
+
 @dataclass
 class Track:
     """One tracked object."""
@@ -48,13 +55,12 @@ class Track:
     P: np.ndarray
     t: float
     t_last_hit: float       # last time a detection was assigned
+    mode: Mode = Mode.UNKNOWN
     hits: list = field(default_factory=list)
     confirmed: bool = False
-    dynamic: bool = False
     history: list = field(default_factory=list)     # recent (t, s, d) at each detection: dynamic label, stationarity
     shape: Shape = field(default_factory=Shape)     # learned size of what we see of it
     heading: float = np.nan                         # smoothed heading in the map frame [rad], NaN until seen
-    static_confirmed: bool = False                  # still for >= t_static: a static object
     boxes: list = field(default_factory=list)       # observed boxes while still, ABSOLUTE (s_lo, s_hi, d_lo, d_hi)
     extent: tuple | None = None                     # robust footprint of the boxes (robust_box), same format [m];
     # s_hi = s_lo + length, may exceed the track length
@@ -155,29 +161,64 @@ def nis_of(x, P, z, R, track_length) -> float:
     return float(y @ np.linalg.inv(S) @ y)
 
 
-def update_motion_class(tr: Track, track_length, v_up=0.8, v_down=0.2, window=0.5, min_span=0.45,
-                        max_lateral=0.5, ahead=True) -> None:
-    """
-    Static / dynamic from how far the track moved over the last `window` seconds.
-    Dynamic only if it moved ALONG the track faster than v_up, with little sideways motion
-    (|dd| < max_lateral * |ds|): a static structure that only seems to move, because more of it
-    becomes visible as we approach, shifts inconsistently or sideways. Static again below v_down.
-    Only becomes dynamic while ahead of us, since passing a static obstacle shifts the side we see of it,
-    which looks like a dynamic obstacle.
-    """
-    h = [x for x in tr.history if tr.t - x[0] <= window]    # history is filled in update_static_evidence
-
+def motion_along(tr: Track, track_length, window=0.5, min_span=0.45):
+    """Speed along s [m/s] over the last `window` seconds of detections, None if not enough history."""
+    # Look at the history (t, s, d) of the track
+    h = [x for x in tr.history if tr.t - x[0] <= window]
     span = h[-1][0] - h[0][0]
-    if span < min_span:
-        return                                     # not enough history yet: keep the current label
 
-    ds = wrap_ds(h[-1][1] - h[0][1], track_length)
-    dd = h[-1][2] - h[0][2]
-    along = ds / span
-    if not tr.dynamic and ahead and along > v_up and abs(dd) < max_lateral * abs(ds):
-        tr.dynamic = True
-    elif tr.dynamic and abs(along) < v_down:
-        tr.dynamic = False
+    # t1 - t0 is too short: can't say anything yet
+    if span < min_span:
+        return None
+
+    return wrap_ds(h[-1][1] - h[0][1], track_length) / span
+
+
+def has_moved(tr: Track, track_length, spread_max=0.05) -> bool:
+    """Computes how much the detected position has 'spread' over the history window."""
+    h = np.array(tr.history)
+    ds = wrap_ds(h[:, 1] - h[-1, 1], track_length)
+
+    # Standard deviation to measure spread
+    return bool(np.std(ds) >= spread_max or np.std(h[:, 2]) >= spread_max)
+
+
+def update_mode(
+        tr: Track,
+        track_length,
+        t_needed,
+        ahead,
+        spread_max=0.05,
+        v_up=0.8,
+        v_down=0.2,
+        window=0.5,
+        min_span=0.45) -> None:
+    """
+    The one place the mode changes; once per scan the track was detected in.
+
+    UNKNOWN / STATIC -> MOVING  moved forward along the track faster than v_up, only while ahead of us
+                                (passing a static obstacle shifts the side we see of it, which looks like motion)
+    MOVING -> STATIC / UNKNOWN  slower than v_down
+    UNKNOWN -> STATIC           still (spread < spread_max) for t_needed and known footprint
+    STATIC -> UNKNOWN           position spread again
+    """
+    # How has the track moved?
+    speed = motion_along(tr, track_length, window, min_span)
+    still = (not has_moved(tr, track_length, spread_max)
+             and tr.extent is not None and tr.history[-1][0] - tr.history[0][0] >= t_needed)
+
+    if tr.mode == Mode.MOVING:
+        # The track is no longer moving
+        if speed is not None and abs(speed) < v_down:
+            tr.mode = Mode.STATIC if still else Mode.UNKNOWN
+        return
+
+    if speed is not None and ahead and speed > v_up:
+        tr.mode = Mode.MOVING
+    elif has_moved(tr, track_length, spread_max):
+        tr.mode = Mode.UNKNOWN
+    elif still:
+        tr.mode = Mode.STATIC
 
 
 def anchor(obs: Observation, shape: Shape, track_length, std_s=0.05, std_d=0.03,
@@ -231,26 +272,7 @@ def inside_footprint(a_s, a_d, b_s, b_d, track_length, length=0.625, width=0.326
     return abs(wrap_ds(a_s - b_s, track_length)) < length and abs(a_d - b_d) < width
 
 
-def step_tracks(
-        tracks,
-        observations,
-        t,
-        track_length,
-        next_id,
-        std_s=0.03,
-        std_d=0.02,
-        gate=9.21,
-        coast_max=0.7,
-        max_tracks=8,
-        merge_length=0.625,
-        merge_width=0.326,
-        heading_alpha=0.7,
-        t_static=0.75,
-        static_spread=0.05,
-        ego=None,
-        t_fast=0.3,
-        path_half_width=0.25,
-        fast_range=6.0):
+def step_tracks(tracks, observations, t, track_length, next_id, p, car_length, car_width, ego=None):
     """
     Advance all tracks to time t and fold in this scan's observations.
     Each track turns an observation into its own measurement (anchor) with the shape it learned,
@@ -259,20 +281,31 @@ def step_tracks(
     """
 
     def measure(obs, shape):
-        return anchor(obs, shape, track_length, std_s=std_s, std_d=std_d)
+        return anchor(obs, shape, track_length, std_s=p.meas_std_s, std_d=p.meas_std_d)
 
     def needed_still_time(tr, obs):
         """Fast path: an object close ahead in our path is confirmed static after t_fast, everything else t_static."""
-        if ego is not None and in_our_path(tr, obs, ego[0], ego[1], track_length, path_half_width, fast_range):
-            return t_fast
-        return t_static
+        if ego is not None and in_our_path(tr, obs, ego[0], ego[1], track_length, p.path_half_width, p.fast_range):
+            return p.static_fast_time
+        return p.static_min_time
+
+    def learn(tr, obs):
+        """Everything a track learns from its detection besides the Kalman update."""
+        update_shape(tr.shape, obs)
+        update_heading(tr, obs.heading, p.heading_alpha)
+        t_needed[tr.id] = needed_still_time(tr, obs)
+        update_footprint(tr, obs, t, track_length, p.static_min_time, p.static_max_spread, p.footprint_keep,
+                         p.footprint_quantile, car_length, p.footprint_min_front)
+
+    # Time needed for static, per detected obstacle
+    t_needed = {}
 
     # Predict every track to this scan's time
     for tr in tracks:
         dt = t - tr.t
         if dt > 0:
             # Obstacle that was never seen moving, stay in place instead of drifting. This is likely a static obstacle
-            if not tr.dynamic and tr.t_last_hit < tr.t:
+            if tr.mode != Mode.MOVING and tr.t_last_hit < tr.t:
                 tr.x[2:] = 0.0
             tr.x, tr.P = kf_predict(tr.x, tr.P, dt, track_length)
             tr.t = t
@@ -283,7 +316,7 @@ def step_tracks(
         for oi, obs in enumerate(observations):
             z, R = measure(obs, tr.shape)
             nis = nis_of(tr.x, tr.P, z, R, track_length)
-            if nis < gate:
+            if nis < p.gate:
                 pairs.append((nis, ti, oi))
     pairs.sort()
 
@@ -298,10 +331,7 @@ def step_tracks(
         tr = tracks[ti]
         z, R = measure(observations[oi], tr.shape)
         tr.x, tr.P = kf_update(tr.x, tr.P, z, R, track_length)
-        update_shape(tr.shape, observations[oi])
-        update_heading(tr, observations[oi].heading, heading_alpha)
-        update_static_evidence(tr, observations[oi], t, track_length, t_static, static_spread,
-                               needed_still_time(tr, observations[oi]), min_depth=merge_length)
+        learn(tr, observations[oi])
         tr.t_last_hit = t
 
     # Record hit or miss, keep the last 4 scans, confirm at 3 of 4
@@ -315,7 +345,7 @@ def step_tracks(
     for tr in tracks:
         if not tr.confirmed and tr.hits.count(False) >= 2:
             continue
-        if tr.confirmed and t - tr.t_last_hit > coast_max:
+        if tr.confirmed and t - tr.t_last_hit > p.coast_max:
             continue
         kept.append(tr)
     tracks = kept
@@ -324,7 +354,7 @@ def step_tracks(
     tracks.sort(key=lambda tr: tr.id)
     merged = []
     for tr in tracks:
-        if not any(inside_footprint(tr.x[0], tr.x[1], o.x[0], o.x[1], track_length, merge_length, merge_width)
+        if not any(inside_footprint(tr.x[0], tr.x[1], o.x[0], o.x[1], track_length, car_length, car_width)
                    for o in merged):
             merged.append(tr)
     tracks = merged
@@ -332,50 +362,37 @@ def step_tracks(
     # Start a new track for each observation nobody claimed (unless a track is already right there)
     for oi, obs in enumerate(observations):
         z, R = measure(obs, Shape())
-        near = any(inside_footprint(z[0], z[1], tr.x[0], tr.x[1], track_length, merge_length, merge_width)
+        near = any(inside_footprint(z[0], z[1], tr.x[0], tr.x[1], track_length, car_length, car_width)
                    for tr in tracks)
-        if oi not in used_obs and not near and len(tracks) < max_tracks:
+        if oi not in used_obs and not near and len(tracks) < p.max_tracks:
             tr = new_track(next_id, z, t, R)
-            update_shape(tr.shape, obs)
-            update_heading(tr, obs.heading, heading_alpha)
-            update_static_evidence(tr, obs, t, track_length, t_static, static_spread, needed_still_time(tr, obs),
-                                   min_depth=merge_length)
+            learn(tr, obs)
             tracks.append(tr)
             next_id += 1
 
     # Static or dynamic, only learned from scans where the track was actually detected
-    # (a coasting track keeps its label; otherwise its extrapolated motion could make a static object "dynamic")
     for tr in tracks:
         if tr.t_last_hit == t:
             ahead = ego is None or wrap_ds(tr.x[0] - ego[0], track_length) > 0.0
-            update_motion_class(tr, track_length, ahead=ahead)
+            update_mode(tr, track_length, t_needed[tr.id], ahead, p.static_max_spread, p.moving_min_speed,
+                        p.moving_stop_speed, p.motion_window, p.motion_min_span)
 
     return tracks, next_id
 
 
-def update_static_evidence(tr: Track, obs: Observation, t, track_length, t_static=0.75, spread_max=0.05,
-                           t_needed=None, keep=200, q=0.8, min_depth=0.0, min_front=10) -> None:
+def update_footprint(tr: Track, obs: Observation, t, track_length, t_static=0.75, spread_max=0.05,
+                     keep=200, q=0.8, min_depth=0.0, min_front=10) -> None:
     """
-    A track is a static object if its detected position has stayed within spread_max for at least t_needed seconds
-    (default t_static; shorter for an object in our path, see in_our_path). The window always covers t_static.
-    The footprint is a high quantile of the observed boxes: sides seen consistently are kept, rare bad scans
-    (merged with something or fragmented, mostly far away) are not.
+    Position history of the track, and while it stays still its footprint. A high quantile of the observed
+    boxes, so sides seen consistently are kept and bad scans are not.
     """
-    # The one position history of the track (also read by update_motion_class); keeps t_static + margin
+    # The position history of the track; keeps t_static + margin
     tr.history.append((t, tr.x[0], tr.x[1]))
     tr.history = [x for x in tr.history if t - x[0] <= t_static + 0.3]
-    h = np.array(tr.history)
 
-    # Spread of the position over the window (s relative to the newest, wrap-safe)
-    ds = wrap_ds(h[:, 1] - h[-1, 1], track_length)
-    moved = np.std(ds) >= spread_max or np.std(h[:, 2]) >= spread_max
-    if moved:
-        tr.static_confirmed, tr.extent, tr.boxes, tr.front_seen = False, None, [], 0
+    if has_moved(tr, track_length, spread_max):
+        tr.extent, tr.boxes, tr.front_seen = None, [], 0
         return
-
-    # Once confirmed it stays static until it moves
-    tr.static_confirmed = bool(tr.static_confirmed or h[-1, 0] -
-                               h[0, 0] >= (t_static if t_needed is None else t_needed))
 
     # Collect this scan's box in ABSOLUTE coordinates: a static object's outline must not move with the track
     # position, which drifts when the object is seen from other sides (e.g. from the front once we have passed it)
