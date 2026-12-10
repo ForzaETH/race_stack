@@ -1,5 +1,5 @@
 {
-    "name": "ForzaETH Race Stack Humble",
+    "name": "ForzaETH Race Stack Jazzy",
     "dockerComposeFile": [
         "../docker-compose.yaml",
         "docker-compose.local.yaml"
