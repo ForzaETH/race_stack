@@ -51,12 +51,14 @@ class Track:
     hits: list = field(default_factory=list)
     confirmed: bool = False
     dynamic: bool = False
-    history: list = field(default_factory=list)   # recent (t, s, d) at each detection: dynamic label, stationarity
-    shape: Shape = field(default_factory=Shape)    # learned size of what we see of it
-    heading: float = np.nan                        # smoothed heading in the map frame [rad], NaN until seen
+    history: list = field(default_factory=list)     # recent (t, s, d) at each detection: dynamic label, stationarity
+    shape: Shape = field(default_factory=Shape)     # learned size of what we see of it
+    heading: float = np.nan                         # smoothed heading in the map frame [rad], NaN until seen
     static_confirmed: bool = False                  # still for >= t_static: a static object
-    extent: tuple | None = None                     # union of observed boxes while still, ABSOLUTE (s_lo, s_hi,
-    # d_lo, d_hi) [m]; s_hi = s_lo + length, may exceed the track length
+    boxes: list = field(default_factory=list)       # observed boxes while still, ABSOLUTE (s_lo, s_hi, d_lo, d_hi)
+    extent: tuple | None = None                     # robust footprint of the boxes (robust_box), same format [m];
+    # s_hi = s_lo + length, may exceed the track length
+    front_seen: int = 0                             # scans the far end was seen in while still; few = depth unknown
 
 
 def new_track(track_id, z, t, R, v0_std=3.0) -> Track:
@@ -299,7 +301,7 @@ def step_tracks(
         update_shape(tr.shape, observations[oi])
         update_heading(tr, observations[oi].heading, heading_alpha)
         update_static_evidence(tr, observations[oi], t, track_length, t_static, static_spread,
-                               needed_still_time(tr, observations[oi]))
+                               needed_still_time(tr, observations[oi]), min_depth=merge_length)
         tr.t_last_hit = t
 
     # Record hit or miss, keep the last 4 scans, confirm at 3 of 4
@@ -336,7 +338,8 @@ def step_tracks(
             tr = new_track(next_id, z, t, R)
             update_shape(tr.shape, obs)
             update_heading(tr, obs.heading, heading_alpha)
-            update_static_evidence(tr, obs, t, track_length, t_static, static_spread, needed_still_time(tr, obs))
+            update_static_evidence(tr, obs, t, track_length, t_static, static_spread, needed_still_time(tr, obs),
+                                   min_depth=merge_length)
             tracks.append(tr)
             next_id += 1
 
@@ -351,11 +354,12 @@ def step_tracks(
 
 
 def update_static_evidence(tr: Track, obs: Observation, t, track_length, t_static=0.75, spread_max=0.05,
-                           t_needed=None) -> None:
+                           t_needed=None, keep=200, q=0.8, min_depth=0.0, min_front=10) -> None:
     """
     A track is a static object if its detected position has stayed within spread_max for at least t_needed seconds
     (default t_static; shorter for an object in our path, see in_our_path). The window always covers t_static.
-    The observed bounding boxes are accumulated, gradually building the obstacle as it is seen.
+    The footprint is a high quantile of the observed boxes: sides seen consistently are kept, rare bad scans
+    (merged with something or fragmented, mostly far away) are not.
     """
     # The one position history of the track (also read by update_motion_class); keeps t_static + margin
     tr.history.append((t, tr.x[0], tr.x[1]))
@@ -366,22 +370,28 @@ def update_static_evidence(tr: Track, obs: Observation, t, track_length, t_stati
     ds = wrap_ds(h[:, 1] - h[-1, 1], track_length)
     moved = np.std(ds) >= spread_max or np.std(h[:, 2]) >= spread_max
     if moved:
-        tr.static_confirmed, tr.extent = False, None
+        tr.static_confirmed, tr.extent, tr.boxes, tr.front_seen = False, None, [], 0
         return
 
     # Once confirmed it stays static until it moves
     tr.static_confirmed = bool(tr.static_confirmed or h[-1, 0] -
                                h[0, 0] >= (t_static if t_needed is None else t_needed))
 
-    # Accumulate this scan's box in ABSOLUTE coordinates: a static object's outline must not move with the track
+    # Collect this scan's box in ABSOLUTE coordinates: a static object's outline must not move with the track
     # position, which drifts when the object is seen from other sides (e.g. from the front once we have passed it)
     if np.isfinite(obs.length) and np.isfinite(obs.width):
         lo = (obs.s_c - obs.length / 2) % track_length
-        box_d = (obs.d_c - obs.width / 2, obs.d_c + obs.width / 2)
-        if tr.extent is None:
-            tr.extent = (lo, lo + obs.length, *box_d)
-        else:
-            tr.extent = union_box(tr.extent, lo, obs.length, *box_d, track_length)
+        if tr.boxes:
+            lo = tr.boxes[0][0] + wrap_ds(lo - tr.boxes[0][0], track_length)   # unwrapped next to the first box
+        box = (lo, lo + obs.length, obs.d_c - obs.width / 2, obs.d_c + obs.width / 2)
+        tr.boxes = (tr.boxes + [box])[-keep:]
+        tr.front_seen += int(np.isfinite(obs.s_front))
+        s_lo, s_hi, d_lo, d_hi = robust_box(tr.boxes, q)
+        if tr.front_seen < min_front:
+            # Far end (almost) never seen, only from behind / the side: depth unknown, assume at least min_depth.
+            # A single front observation is not enough, mis-observations happen
+            s_hi = max(s_hi, s_lo + min_depth)
+        tr.extent = (s_lo, s_hi, d_lo, d_hi)
 
 
 def in_our_path(tr: Track, obs: Observation, ego_s, ego_d, track_length, half_width=0.25, max_range=6.0) -> bool:
@@ -398,11 +408,14 @@ def in_our_path(tr: Track, obs: Observation, ego_s, ego_d, track_length, half_wi
     return any(d_lo < line + half_width and d_hi > line - half_width for line in (0.0, ego_d))
 
 
-def union_box(extent, lo, length, d_lo, d_hi, track_length) -> tuple[float, float, float, float]:
-    """Grow an absolute box (s_lo, s_hi, d_lo, d_hi) by another one starting at s = lo (wrap-safe)."""
-    e_lo, e_hi, e_dlo, e_dhi = extent
-    lo = e_lo + wrap_ds(lo - e_lo, track_length)          # the new start, unwrapped next to the stored one
-    return min(e_lo, lo), max(e_hi, lo + length), min(e_dlo, d_lo), max(e_dhi, d_hi)
+def robust_box(boxes, q=0.8) -> tuple[float, float, float, float]:
+    """
+    Footprint (s_lo, s_hi, d_lo, d_hi) of many per-scan boxes: each edge at its q-quantile outwards.
+    A union would keep a single bad scan forever; this drops the outermost (1 - q) of each edge.
+    """
+    b = np.asarray(boxes, float)
+    return (float(np.quantile(b[:, 0], 1 - q)), float(np.quantile(b[:, 1], q)),
+            float(np.quantile(b[:, 2], 1 - q)), float(np.quantile(b[:, 3], q)))
 
 
 def static_extent(tr: Track, track_length) -> tuple[float, float, float, float]:
