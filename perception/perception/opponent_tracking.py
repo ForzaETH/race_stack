@@ -289,6 +289,9 @@ def step_tracks(tracks, observations, t, track_length, next_id, p, car_length, c
             return p.static_fast_time
         return p.static_min_time
 
+    def is_ahead(tr):
+        return ego is None or wrap_ds(tr.x[0] - ego[0], track_length) > 0.0
+
     def learn(tr, obs):
         """Everything a track learns from its detection besides the Kalman update."""
         update_shape(tr.shape, obs)
@@ -304,8 +307,9 @@ def step_tracks(tracks, observations, t, track_length, next_id, p, car_length, c
     for tr in tracks:
         dt = t - tr.t
         if dt > 0:
-            # Obstacle that was never seen moving, stay in place instead of drifting. This is likely a static obstacle
-            if tr.mode != Mode.MOVING and tr.t_last_hit < tr.t:
+            # A coasting track not seen moving stays in place, unless it's ahead of us: a static object we pass
+            # seems to move (we see other sides of it), but a young track ahead may be a car not yet MOVING
+            if tr.mode != Mode.MOVING and tr.t_last_hit < tr.t and not is_ahead(tr):
                 tr.x[2:] = 0.0
             tr.x, tr.P = kf_predict(tr.x, tr.P, dt, track_length)
             tr.t = t
@@ -316,7 +320,10 @@ def step_tracks(tracks, observations, t, track_length, next_id, p, car_length, c
         for oi, obs in enumerate(observations):
             z, R = measure(obs, tr.shape)
             nis = nis_of(tr.x, tr.P, z, R, track_length)
-            if nis < p.gate:
+            # A car can't jump: however uncertain a coasting track is, the detection must be physically near it
+            near = (abs(wrap_ds(z[0] - tr.x[0], track_length)) < p.gate_max_ds
+                    and abs(z[1] - tr.x[1]) < p.gate_max_dd)
+            if nis < p.gate and near:
                 pairs.append((nis, ti, oi))
     pairs.sort()
 
@@ -373,8 +380,7 @@ def step_tracks(tracks, observations, t, track_length, next_id, p, car_length, c
     # Static or dynamic, only learned from scans where the track was actually detected
     for tr in tracks:
         if tr.t_last_hit == t:
-            ahead = ego is None or wrap_ds(tr.x[0] - ego[0], track_length) > 0.0
-            update_mode(tr, track_length, t_needed[tr.id], ahead, p.static_max_spread, p.moving_min_speed,
+            update_mode(tr, track_length, t_needed[tr.id], is_ahead(tr), p.static_max_spread, p.moving_min_speed,
                         p.moving_stop_speed, p.motion_window, p.motion_min_span)
 
     return tracks, next_id

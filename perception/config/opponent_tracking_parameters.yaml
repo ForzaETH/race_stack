@@ -38,7 +38,7 @@ opponent_tracking:
       element_bounds<>: [0.05, 2.0]
   heading_alpha:
     type: double
-    default_value: 0.7
+    default_value: 0.2
     description: "Smoothing of the track heading (L-shape fit, map frame): weight of each new scan. Keep high: smoothing lags in corners. Centre = rear + half a car along it"
     read_only: true
     validation:
@@ -96,6 +96,20 @@ opponent_tracking:
     type: double
     default_value: 9.21
     description: "Association gate on the NIS (chi-square, 2 dof: 9.21 = 99 %)"
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  gate_max_ds:
+    type: double
+    default_value: 0.6
+    description: "A detection further than this along the track from a track's prediction is never assigned to it, however uncertain the prediction (coasting tracks otherwise grab wall pieces) [m]"
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  gate_max_dd:
+    type: double
+    default_value: 0.4
+    description: "Same across the track [m]"
     read_only: true
     validation:
       gt<>: [0.0]
