@@ -6,9 +6,9 @@
     base_frame_id: livox_frame
     enable_map_odom_tf: true
 
-    # prediction: integrate RKO-LIO's velocity (launch remaps odom -> /rko_lio/odometry)
-    use_odom: true
-    use_odom_tf_prediction: false
+      # prediction: seed = last map -> odom x EKF odom -> livox_frame at the scan stamp (order-independent)
+    use_odom: false
+    use_odom_tf_prediction: true
     predict_pose_from_previous_delta: false  # true adds the last motion on top of use_odom: lost track at 3 m/s
     use_imu_preintegration: false
 
@@ -27,7 +27,7 @@
     ndt_resolution: 0.5
     scan_min_range: 0.3
     scan_max_range: 60.0
-    continuous_time_deskew_mode: lidar_constant_velocity  # imu_pose_history never had IMU up to scan end live: deskew never ran
+    use_continuous_time_deskew: false 
     cloud_queue_depth: 10
 
     # acceptance

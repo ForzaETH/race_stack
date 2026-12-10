@@ -56,9 +56,7 @@ launch:
       value: $(env MAPS_DIR)/$(var map_name)/$(var map_name).pcd
     remap:
     - from: cloud
-      to: /livox/lidar
-    - from: odom
-      to: /rko_lio/odometry
+      to: /rko_lio/deskewed_scan
 
 - node:
     pkg: lidar_localization_ros2
