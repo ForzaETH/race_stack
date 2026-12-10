@@ -154,12 +154,14 @@ def nis_of(x, P, z, R, track_length) -> float:
 
 
 def update_motion_class(tr: Track, track_length, v_up=0.8, v_down=0.2, window=0.5, min_span=0.45,
-                        max_lateral=0.5) -> None:
+                        max_lateral=0.5, ahead=True) -> None:
     """
     Static / dynamic from how far the track moved over the last `window` seconds.
     Dynamic only if it moved ALONG the track faster than v_up, with little sideways motion
     (|dd| < max_lateral * |ds|): a static structure that only seems to move, because more of it
     becomes visible as we approach, shifts inconsistently or sideways. Static again below v_down.
+    Only becomes dynamic while ahead of us, since passing a static obstacle shifts the side we see of it,
+    which looks like a dynamic obstacle.
     """
     h = [x for x in tr.history if tr.t - x[0] <= window]    # history is filled in update_static_evidence
 
@@ -170,7 +172,7 @@ def update_motion_class(tr: Track, track_length, v_up=0.8, v_down=0.2, window=0.
     ds = wrap_ds(h[-1][1] - h[0][1], track_length)
     dd = h[-1][2] - h[0][2]
     along = ds / span
-    if not tr.dynamic and along > v_up and abs(dd) < max_lateral * abs(ds):
+    if not tr.dynamic and ahead and along > v_up and abs(dd) < max_lateral * abs(ds):
         tr.dynamic = True
     elif tr.dynamic and abs(along) < v_down:
         tr.dynamic = False
@@ -267,6 +269,9 @@ def step_tracks(
     for tr in tracks:
         dt = t - tr.t
         if dt > 0:
+            # Obstacle that was never seen moving, stay in place instead of drifting. This is likely a static obstacle
+            if not tr.dynamic and tr.t_last_hit < tr.t:
+                tr.x[2:] = 0.0
             tr.x, tr.P = kf_predict(tr.x, tr.P, dt, track_length)
             tr.t = t
 
@@ -339,7 +344,8 @@ def step_tracks(
     # (a coasting track keeps its label; otherwise its extrapolated motion could make a static object "dynamic")
     for tr in tracks:
         if tr.t_last_hit == t:
-            update_motion_class(tr, track_length)
+            ahead = ego is None or wrap_ds(tr.x[0] - ego[0], track_length) > 0.0
+            update_motion_class(tr, track_length, ahead=ahead)
 
     return tracks, next_id
 

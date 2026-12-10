@@ -106,9 +106,16 @@ class OpponentTrackingNode(Node):
         return float(sd[0, 0] % self.track_length), float(sd[1, 0])
 
     def car_obstacle(self, tr: ot.Track, dt: float) -> tuple[Obstacle, np.ndarray]:
-        """A car: predicted to now, centre along its heading, extent from the size rules. Returns it and its map xy."""
+        """
+        A car: predicted to now for dynamic tracks, centre along its heading, extent from the size rules.
+        Returns it and its map xy.
+        """
         assert self.track_length is not None and self.converter is not None
-        x, _ = ot.kf_predict(tr.x.copy(), tr.P.copy(), dt, self.track_length)
+        x = tr.x.copy()
+        if tr.dynamic:
+            x, _ = ot.kf_predict(x, tr.P.copy(), dt, self.track_length)   # moving: predict to now (latency)
+        else:
+            x[2:] = 0.0  # obstacle was never seen moving, don't assume it's dynamic and extrapolate a speed
         s_rear, d_rear, vs, vd = (float(v) for v in x)
 
         # The centre lies half a nominal car ahead of the rear ALONG THE CAR'S HEADING (smoothed L-shape fit),
