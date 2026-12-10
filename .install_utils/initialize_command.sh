@@ -3,7 +3,7 @@
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Needed if there is a stale image before the persistance changes
-IMAGE="race_stack:humble_${USER}"
+IMAGE="race_stack:jazzy_${USER}"
 if ! docker run --rm --pull never --entrypoint test "$IMAGE" -d "/home/$USER/.vscode-server" 2>/dev/null; then
     echo "Image $IMAGE is missing or predates the persistence volumes, rebuilding..."
     make -C "$REPO_DIR" build || exit 1

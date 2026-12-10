@@ -84,7 +84,7 @@ class LapAnalyser(Node):
         package_path = get_package_share_directory('lap_analyser')
         ws_path = os.path.abspath(os.path.join(package_path, '..', '..', '..', '..'))
         data_path = os.path.join(ws_path, 'data/lap_analyser')
-        self.get_logger().warn(data_path)
+        self.get_logger().warning(data_path)
         if not os.path.exists(data_path):
             os.makedirs(data_path)
         
@@ -119,7 +119,7 @@ class LapAnalyser(Node):
 
     def frenet_odom_cb(self, msg):
         if not self.wp_flag:
-            self.get_logger().warn("frenet cb waiting for gb wpnts...", throttle_duration_sec=0.5)
+            self.get_logger().warning("frenet cb waiting for gb wpnts...", throttle_duration_sec=0.5)
             return
 
         current_s = msg.pose.pose.position.x
@@ -144,9 +144,9 @@ class LapAnalyser(Node):
                     lap_time_str = f"Lap time over the past {self.NUM_LAPS_ANALYSED} laps: Mean: {np.mean(self.lap_time_acc):.4f}, Std: {np.std(self.lap_time_acc):.4f}"
                     avg_err_str = f"Avg Lat Error over the past {self.NUM_LAPS_ANALYSED} laps: Mean: {np.mean(self.lat_err_acc):.4f}, Std: {np.std(self.lat_err_acc):.4f}"
                     max_err_str = f"Max Lat Error over the past {self.NUM_LAPS_ANALYSED} laps: Mean: {np.mean(self.max_lat_err_acc):.4f}, Std: {np.std(self.max_lat_err_acc):.4f}"
-                    self.get_logger().warn(lap_time_str)
-                    self.get_logger().warn(avg_err_str)
-                    self.get_logger().warn(max_err_str)
+                    self.get_logger().warning(lap_time_str)
+                    self.get_logger().warning(avg_err_str)
+                    self.get_logger().warning(max_err_str)
 
                     with open(self.logfile_dir, 'a') as f:
                         f.write(lap_time_str+'\n')

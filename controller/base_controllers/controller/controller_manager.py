@@ -447,7 +447,7 @@ class Controller(Node):
             q = self.tf_buffer.lookup_transform('map', data.header.frame_id, rclpy.time.Time()).transform.rotation
             self.map_to_odom_yaw = Rotation.from_quat([q.x, q.y, q.z, q.w]).as_euler('xyz', degrees=False)[2]
         except Exception as e:
-            self.get_logger().warn(f"map->{data.header.frame_id} lookup failed: {e}", throttle_duration_sec=1.0)
+            self.get_logger().warning(f"map->{data.header.frame_id} lookup failed: {e}", throttle_duration_sec=1.0)
 
     def local_waypoint_cb(self, data: WpntArray):
         # x, y, vx, d (the MPCs' overtake offset), s, kappa, psi, ax

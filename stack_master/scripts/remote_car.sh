@@ -10,7 +10,6 @@ declare -A machines=(
 set_local() {
     export ROS_DOMAIN_ID=48
     unset ZENOH_CONFIG_OVERRIDE
-    ROS_LOCALHOST_ONLY=1
 }
 # parse first argument to check which nuc has been selected
 # check that first three characters are exactly "NUC"
@@ -30,6 +29,5 @@ else
     echo "ROS_DOMAIN_ID set to $ROS_DOMAIN_ID"
     IP=${machines[$1]}
     export ZENOH_CONFIG_OVERRIDE='mode="client";connect/endpoints=["tcp/'$IP':7447"]'
-    export ROS_LOCALHOST_ONLY=0
 fi
 

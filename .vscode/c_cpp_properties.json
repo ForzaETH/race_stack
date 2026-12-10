@@ -6,7 +6,7 @@
         "limitSymbolsToIncludedHeaders": false
       },
       "includePath": [
-        "/opt/ros/humble/include/**",
+        "/opt/ros/jazzy/include/**",
         "/home/forzapblnuc/ws/src/race_stack/sensors/vesc/vesc_ackermann/include/**",
         "/home/forzapblnuc/ws/src/race_stack/sensors/vesc/vesc_driver/include/**",
         "/usr/include/**"

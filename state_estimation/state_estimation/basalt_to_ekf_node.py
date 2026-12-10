@@ -97,7 +97,7 @@ class BasaltToEkf(Node):
         omega_imu = self._omega_at(
             msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9)
         if omega_imu is None:
-            self.get_logger().warn(
+            self.get_logger().warning(
                 'BasaltToEkf: no IMU angular velocity yet, skipping',
                 throttle_duration_sec=5.0)
             return

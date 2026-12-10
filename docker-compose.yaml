@@ -4,7 +4,7 @@ name: race_stack_${USER}
 services:
   race_stack:
     container_name: forzaeth_devcontainer_$USER
-    image: &race_stack_image race_stack:humble_$USER
+    image: &race_stack_image race_stack:jazzy_$USER
     runtime: ${DOCKER_RUNTIME:-runc}
     network_mode: host
     ipc: host
@@ -28,7 +28,6 @@ services:
       - XAUTHORITY=/tmp/.Xauthority
       - USER=${USER}
       - USERNAME=${USER}
-      - ROS_LOCALHOST_ONLY=0
       - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-48}
       - RCUTILS_COLORIZED_OUTPUT=1
       - TERM=xterm-256color

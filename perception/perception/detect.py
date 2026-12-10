@@ -663,7 +663,7 @@ class Detect(Node):
                 if abs(tf_lag) > 0.05:
                     raise RuntimeError(f"latest transform is {tf_lag:.3f} s away from the scan stamp")
             except Exception as e:
-                self.get_logger().warn(f"Could not transform between 'map' and '{scans.header.frame_id}': {e}",
+                self.get_logger().warning(f"Could not transform between 'map' and '{scans.header.frame_id}': {e}",
                                        throttle_duration_sec=1.0)
                 transform = None
 
