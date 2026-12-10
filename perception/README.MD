@@ -24,8 +24,8 @@ flowchart LR
 
     subgraph T["opponent_tracking (per detection message)"]
         direction TB
-        t1["association + Kalman filter on the rear"] --> t2["static / dynamic"]
-        t2 --> t3["car: centre + size from the rules<br/>static object: accumulated box"]
+        t1["association + Kalman filter on the rear"] --> t2["unknown / static / moving"]
+        t2 --> t3["car: centre + size from the rules<br/>static object: learned footprint"]
     end
 
     T -- "/perception/obstacles" --> P["planners"]
@@ -62,15 +62,15 @@ Tracking follows each object over time, such that each partial scan of an object
 
 The tracking takes as input the detections (`/perception/detections`), the global waypoints (`/global_waypoints`) and the ego car position (`/car_state/frenet/odom`), and outputs the perceived obstacles (`/perception/obstacles`). The pipeline can be explained as follows:
 
-1. Every track is moved forward to the time of the new scan, assuming it keeps its current speed (constant velocity). Tracks without a detection in this scan are only predicted. 
+1. Every track is moved forward to the time of the new scan, assuming it keeps its current speed (constant velocity). Tracks without a detection in this scan are only predicted. Tracks never seen moving stay in place instead, unless they are ahead of us: when we pass a static object we see different sides of it, which looks like motion, but a young track ahead may be a car that has not been classified as moving yet.
 
 2. Each detection is used as a measurement of the rear centre, as this is what is tracked. Along the track, the rear face is used directly if it was seen; otherwise uncertainty is high and only a rough guess is possible. The filter then only moves a little along the track. Across the track, the middle of the left and right edge is used if both are seen; if only one is seen, we go half the learned face width inward from it. Each track learns its face width from the scans where both the right and left edges are seen. This way the object gives a consistent rear centre, no matter which of its faces happen to be visible. 
 
-3. Detections are matched to tracks if they are close enough to a track's prediction. A new track is confirmed once it has been detected in 3 out of the last 4 scans, which is once again to guard against false positives. A confirmed track that is not detected keeps advancing its prediction (`is_visible=False`) for at most `coast_max`, after which it is deleted. Two tracks inside one car footprint are merged, keeping the older one, and detections that match no track start a new one. 
+3. Detections are matched to tracks if they are close enough to a track's prediction. On top of that, a detection must be physically near the prediction (`gate_max_ds`, `gate_max_dd`): a car can't jump, and a track that has not been detected for a while becomes so uncertain that it would otherwise grab a piece of wall far away. A new track is confirmed once it has been detected in 3 out of the last 4 scans, which is once again to guard against false positives. A confirmed track that is not detected keeps advancing its prediction (`is_visible=False`) for at most `coast_max`, after which it is deleted. Two tracks inside one car footprint are merged, keeping the older one, and detections that match no track start a new one. 
 
-4. Each track is then classified as either static or dynamic, depending on along-track speed. A track is confirmed static once it has stayed still for `static_min_time`, or for the shorter `static_fast_time` if it is close ahead (`fast_range`) and in our path, for quick reaction to newly seen obstacles. The full static obstacle is gradually built up as we see more of it. 
+4. Each track is then classified as unknown, static or moving. A track becomes moving when it drives forward along the track faster than `moving_min_speed` while ahead of us, and stops being moving below `moving_stop_speed`. A track is confirmed static once it has stayed still for `static_min_time`, or for the shorter `static_fast_time` if it is close ahead (`fast_range`) and in our path, for quick reaction to newly seen obstacles. The full static obstacle is gradually built up as we see more of it: its footprint is taken from the boxes of many scans, ignoring the rare bad ones (`footprint_quantile`). A track that starts moving again loses its static status. 
 
-5. The tracks are finally published to `/perception/obstacles`. A track is published as a car only if its learned face is car-sized (minimum width is set to the Roboracer LiDAR box minimum size (`min_face_width`), maximum to the Traxxas Slash +-10% (`car_width_range`)). Its centre is placed half a car length ahead of the rear along the car's heading, and its size comes from the car size rules (`car_length_range`, `car_width_range`). Confirmed static obstacles are published with an accumulated box.
+5. The tracks are finally published to `/perception/obstacles`. A track is published as a car only if its learned face is car-sized (minimum width is set to the Roboracer LiDAR box minimum size (`min_face_width`), maximum to the Traxxas Slash +-10% (`car_width_range`)). Its centre is placed half a car length ahead of the rear along the car's heading, and its size comes from the car size rules (`car_length_range`, `car_width_range`). Confirmed static obstacles are published with their learned footprint.
 ![Tracked opponent over one run](misc/tracking_gt.png)
 
 ## Parameters
