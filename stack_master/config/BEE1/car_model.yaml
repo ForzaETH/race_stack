@@ -10,7 +10,7 @@ a_max: 5.0   # [motor] = actuation_manager limits: the planners plan within what
 a_min: -5.0  # [motor]
 v_max: 10.0  # [motor]
 v_min: -5.0  # [motor]
-C_0d: 0.463 # [servo] = steering_angle_to_servo_offset (measured straight 0.4731, trimmed by hand)
+C_0d: 0.463 # [servo] = steering_angle_to_servo_offset
 C_d: 0.7703 # [servo] = steering_angle_to_servo_gain
 C_0v: 0.0   # [motor] = speed_to_erpm_offset
 C_v: 3348.3 # [motor, servo] = speed_to_erpm_gain
