@@ -1,13 +1,14 @@
+# Same gamepad on every car: left stick (axis 1) throttle, right stick (axis 3) steering, LB (button 4) deadman.
+# null = written by car_setup (step in brackets).
 joy:
   ros__parameters:
     dev: /dev/input/js0
     deadzone: 0.01
     autorepeat_rate: 20.0
     coalesce_interval: 0.01
-
 joy_teleop:
   ros__parameters:
-    default:
+    default:  # no deadman held: stand still
       type: topic
       interface_type: ackermann_msgs/msg/AckermannDriveStamped
       topic_name: teleop
@@ -17,10 +18,9 @@ joy_teleop:
           scale: 0.0
           offset: 0.0
         drive-steering_angle:
-          axis: 2
+          axis: 3
           scale: 0.0
           offset: 0.0
-
     human_control:
       type: topic
       interface_type: ackermann_msgs/msg/AckermannDriveStamped
@@ -29,9 +29,9 @@ joy_teleop:
       axis_mappings:
         drive-speed:
           axis: 1
-          scale: 5.0
+          scale: 5.0  # [motor] full stick = safe forward limit
           offset: 0.0
         drive-steering_angle:
           axis: 3
-          scale: 0.34
+          scale: 0.4219 # [servo] full stick = lock angle
           offset: 0.0
