@@ -49,7 +49,7 @@ class LocalPlannerParams:
             description="Time to live for spliner waypoints in seconds\nNOTE: dynamically overridden from the state_machine node\n",
             type=ParameterType.PARAMETER_DOUBLE,
             read_only=False,
-            floating_point_range=[FloatingPointRange(from_value=1.0, to_value=5.0, step=0.1)],
+            floating_point_range=[FloatingPointRange(from_value=0.1, to_value=5.0, step=0.1)],
         )
         node.set_descriptor("splini_ttl", descriptor=descriptor)
         self.splini_ttl: float = node.get_parameter("splini_ttl").value

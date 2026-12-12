@@ -25,6 +25,8 @@ def timetrials_transition(state_machine: StateMachine)->str:
     return StateType.GB_TRACK
 
 def head_to_head_transition(state_machine: StateMachine)->str:
+    if state_machine.params.overtake_mode == "overtake_planner":
+        return planner_transition(state_machine)
     match state_machine.state:
         case StateType.GB_TRACK:
             return SpliniGlobalTrackingTransition(state_machine)
@@ -98,6 +100,18 @@ def SpliniOvertakingTransition(state_machine: StateMachine) -> StateType:
             return StateType.TRAILING
     else:
         return StateType.FTGONLY
+
+
+def planner_transition(state_machine: StateMachine) -> StateType:
+    """overtake_planner: it decides when to attack (fresh plan = attack) and aborts by itself, so OVERTAKE just
+    follows whether its plan is alive. No overtaking sectors, no free-lane check."""
+    if state_machine._check_only_ftg_zone:
+        return StateType.FTGONLY
+    if state_machine._check_availability_splini_wpts:
+        return StateType.OVERTAKE
+    if state_machine._check_gbfree and (state_machine.state == StateType.GB_TRACK or state_machine._check_close_to_raceline):
+        return StateType.GB_TRACK
+    return StateType.TRAILING
 
 
 def SpliniFTGOnlyTransition(state_machine: StateMachine) -> StateType:

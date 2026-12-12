@@ -2,6 +2,7 @@
     <arg name="raceline" default="mincurv" description="'mincurv' / 'shortest_path' / 'centerline'" />
     <arg name="sim_opp" default="False" description="True to remap topics to the simulated opponent ones" />
     <arg name="ot_planner" default="spliner" description="'spliner' (frenet / graph_based / predictive_spliner planners are not ported to ROS2) -> must match the overtake planner that is launched" />
+    <arg name="splini_ttl" default="2.0" description="Time to live of the overtaking waypoints [s]" />
     <group>
         <set_remap from="/state" to="/opp_racecar/state" if="$(var sim_opp)" />
         <set_remap from="/state_estimation/odom" to="/opp_racecar/odom" if="$(var sim_opp)" />
@@ -13,6 +14,7 @@
             <param from="$(find-pkg-share stack_master)/config/local_planner_params.yaml"/>
             <param name="raceline" value="$(var raceline)" />
             <param name="ot_planner" value="$(var ot_planner)" />
+            <param name="splini_ttl" value="$(var splini_ttl)" />
         </node>
     </group>
 </launch>

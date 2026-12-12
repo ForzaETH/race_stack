@@ -57,8 +57,8 @@ class StateMachineParams:
         node.set_descriptor("mode", descriptor=descriptor)
         self.mode: str = node.get_parameter("mode").value
         
-        self.overtake_mode = "spliner"
-        """Overtake mode\nOnly spliner is supported at the moment"""
+        self.overtake_mode = node.get_parameter("overtake_mode").value if node.has_parameter("overtake_mode") else "spliner"
+        """Overtake mode: spliner or overtake_planner"""
         
         descriptor = ParameterDescriptor(
             description="Voltage threshold for the car, below which the car is considered to be low bat.\n",
@@ -89,11 +89,11 @@ class StateMachineParams:
         node.declare_parameter("force_state_choice", self.force_state_choice.value, descriptor=descriptor)
 
         descriptor = ParameterDescriptor(
-            description="Time to live for splini\n",
+            description="Time to live for splini (overtake_planner: 0.3, its abort hands back this fast)\n",
             read_only=False,
             type=ParameterType.PARAMETER_DOUBLE,
             floating_point_range=[FloatingPointRange(
-                from_value=1.0,
+                from_value=0.1,
                 to_value=5.0,
                 step=0.1)])
         node.set_descriptor("splini_ttl", descriptor=descriptor)

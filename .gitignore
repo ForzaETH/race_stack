@@ -65,3 +65,4 @@ state_estimation/eval/results/
 
 # Ignore local docker compose file
 .devcontainer/docker-compose.local.yaml
+__pycache__/

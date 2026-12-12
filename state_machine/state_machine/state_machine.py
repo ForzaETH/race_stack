@@ -208,6 +208,8 @@ class StateMachine(Node):
             else:
                 o_free = True
             return o_free
+        elif self.params.overtake_mode == "overtake_planner":
+            return True     # the planner checks the opponent itself and stops publishing (abort) when it's off
         else:
             self.get_logger().error(f"Unknown overtake planner")
             raise NotImplementedError
@@ -405,7 +407,7 @@ class StateMachine(Node):
 
         # Expire the cached spline splini_ttl after the last non-empty one, like the local planner does:
         # otherwise an aborted spline stays "available" forever (stuck in OVERTAKE, o_free from a stale line)
-        if self.params.mode == 'head_to_head' and self.params.overtake_mode == "spliner":
+        if self.params.mode == 'head_to_head' and self.params.overtake_mode in ("spliner", "overtake_planner"):
             self.splini_ttl_counter -= 1
             if self.splini_ttl_counter <= 0:
                 self.last_valid_avoidance_wpnts = None

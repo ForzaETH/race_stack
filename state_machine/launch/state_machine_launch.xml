@@ -2,6 +2,10 @@
     <arg name="mode" default="timetrials" description="choose between: dummy / timetrials / (headtohead). Methods in brackets are not implemented" /> <!--  TODO implement head to head-->
     <arg name="log-level" default="debug"/>
     <arg name="sim_opp" default="False" description="True to remap topics to the simulated opponent ones" />
+    <arg name="overtake_mode" default="spliner" description="spliner / overtake_planner" />
+    <!-- overtake_planner: hand back to trailing within 0.3 s when it stops publishing (abort) -->
+    <let name="splini_ttl" value="2.0" />
+    <let name="splini_ttl" value="0.3" if="$(eval '\'$(var overtake_mode)\' == \'overtake_planner\'')" />
 
     <!-- launch state machine -->
     <group>
@@ -14,6 +18,8 @@
         <node pkg="state_machine" name="state_machine" exec="state_machine" output="screen">
             <param from="$(find-pkg-share stack_master)/config/state_machine_params.yaml"/>
             <param name="mode" value="$(var mode)"/>
+            <param name="overtake_mode" value="$(var overtake_mode)"/>
+            <param name="splini_ttl" value="$(var splini_ttl)"/>
         </node>
     </group>
 
