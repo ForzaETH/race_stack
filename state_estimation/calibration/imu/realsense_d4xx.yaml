@@ -1,0 +1,10 @@
+# Kalibr IMU noise model for the RealSense D435i (BMI055 or BMI085) / D436 (BMI085) / D455 (BMI055 or BMI085) IMU, continuous-time units.
+
+
+rostopic: /camera/camera/imu
+update_rate: 200.0                     # [Hz] rate of the united IMU topic (gyro rate)
+
+accelerometer_noise_density: 4.4e-3    # [m/s^2/sqrt(Hz)]
+accelerometer_random_walk: 2.6e-3      # [m/s^3/sqrt(Hz)]
+gyroscope_noise_density: 7.3e-4        # [rad/s/sqrt(Hz)]
+gyroscope_random_walk: 6.6e-5          # [rad/s^2/sqrt(Hz)]

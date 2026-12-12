@@ -2,7 +2,7 @@
     "value0": {
         "config.optical_flow_type": "frame_to_frame",
         "config.optical_flow_detection_grid_size": 40,
-        "config.optical_flow_max_recovered_dist2": 0.04,
+        "config.optical_flow_max_recovered_dist2": 1.0,
         "config.optical_flow_pattern": 51,
         "config.optical_flow_max_iterations": 5,
         "config.optical_flow_epipolar_error": 0.005,
@@ -12,7 +12,7 @@
         "config.vio_sqrt_marg": true,
         "config.vio_max_states": 3,
         "config.vio_max_kfs": 7,
-        "config.vio_min_frames_after_kf": 5,
+        "config.vio_min_frames_after_kf": 2,
         "config.vio_new_kf_keypoints_thresh": 0.7,
         "config.vio_debug": false,
         "config.vio_extended_logging": false,

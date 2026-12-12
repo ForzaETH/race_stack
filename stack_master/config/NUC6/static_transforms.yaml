@@ -17,5 +17,5 @@ transforms:
       parent: base_link,
       child: camera_link,
       xyz: [0.317, 0.018, 0.094],
-      rpy: [-0.03, -0.241, 0.009],
+      rpy: [-0.03, -0.241, -0.007],
     }
