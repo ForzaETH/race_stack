@@ -1,0 +1,12 @@
+<launch>
+    <arg name="racecar_version" default="$(env RACECAR_VERSION)" />
+
+    <let name="param_file" value="$(find-pkg-share stack_master)/config/perception_params.yaml" />
+    <let name="param_file" value="$(find-pkg-share stack_master)/config/SIM/perception_params.yaml"
+        if="$(eval '\'$(var racecar_version)\' == \'SIM\'')" />
+
+    <node pkg="overtake_planner" exec="overtake_planner" name="overtake_planner" output="screen">
+        <param from="$(var param_file)" />
+        <param name="racecar_version" value="$(var racecar_version)" />
+    </node>
+</launch>

@@ -1,0 +1,62 @@
+overtake_planner:
+  racecar_version:
+    type: string
+    default_value: ""
+    description: "Our car: its size is read from stack_master/config/<racecar_version>/car_model.yaml"
+    read_only: true
+    validation:
+      not_empty<>: []
+  
+  # Opponent size: set in stack_master/config/**/perception_params.yaml, shared with perception
+  car_length_range:
+    type: double_array
+    default_value: [0.511, 0.625]
+    description: "Opponent length [min, max] (rules: 568 mm +-10 %). The keep-out box uses the max [m]"
+    read_only: true
+    validation:
+      fixed_size<>: [2]
+      element_bounds<>: [0.05, 2.0]
+  car_width_range:
+    type: double_array
+    default_value: [0.266, 0.326]
+    description: "Opponent width [min, max] (rules: 296 mm +-10 %). The keep-out box uses the max [m]"
+    read_only: true
+    validation:
+      fixed_size<>: [2]
+      element_bounds<>: [0.05, 2.0]
+  
+  # Opponent prediction
+  max_detection_age:
+    type: double
+    default_value: 0.5
+    description: "Do not compute new attachs if perception has not seen the opponent in this many s."
+  prediction_error:
+    type: double
+    default_value: 0.05
+    description: "Wrongness of the predicted opponent speed may be: the keep out box grows by this times the distance they drive"
+
+  # Keep-out box around the opponent
+  margin_length:
+    type: double
+    default_value: 0.3
+    description: "Free space to keep in front of and behind the opponent, bumper to bumper [m]"
+    read_only: true
+    validation:
+      gt_eq<>: [0.0]
+  margin_side:
+    type: double
+    default_value: 0.2
+    description: "Free space to keep beside the opponent, side to side [m]"
+    read_only: true
+    validation:
+      gt_eq<>: [0.0]
+  
+  # Ego plan
+  plan_duration:
+    type: double
+    default_value: 6.0
+    description: "How far ahead we plan: a pass must be finished within this time [s]"
+    read_only: true
+    validation:
+      gt<>: [0.0]
+  

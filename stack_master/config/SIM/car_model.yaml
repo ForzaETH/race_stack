@@ -4,6 +4,7 @@ lf: 0.15875
 lr: 0.17145
 wheelbase: 0.3302 # this is not a free parameter, it is lf + lr
 width_m: 0.2032
+length_m: 0.58
 
 Iz: 0.04712
 h_cg: 0.074

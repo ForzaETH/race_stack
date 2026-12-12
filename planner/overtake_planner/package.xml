@@ -8,6 +8,8 @@
   <license>MIT</license>
 
   <depend>rclpy</depend>
+  <depend>generate_parameter_library_py</depend>
+  <depend>forza_config_ros</depend>
   <depend>f110_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>geometry_msgs</depend>

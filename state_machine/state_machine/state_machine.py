@@ -227,7 +227,9 @@ class StateMachine(Node):
             if gap < horizon:
                 obs_d = obs.d_center
                 # Get d wrt to mincurv from the overtaking line
-                if abs(obs_d) < self.params.lateral_width_gb_m:
+                # overtake_planner: a moving car ahead always blocks the raceline, the planner decides when to pass
+                planner_decides = self.params.overtake_mode == "overtake_planner" and not obs.is_static
+                if planner_decides or abs(obs_d) < self.params.lateral_width_gb_m:
                     gb_free = False
                     #self.get_logger().info(f"GB_FREE False, obs dist to ot lane: {obs_d} m")
                     break
