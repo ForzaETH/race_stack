@@ -44,6 +44,7 @@ class OvertakePlannerNode(Node):
 
         # The attack (overtaking pass)
         self.attacking = False
+        self.tucking_in = False  # braking to get back behind the opponent
         self.plan_pub = self.create_publisher(OTWpntArray, "/planner/avoidance/otwpnts", 10)
 
         # 20 Hz: predict, plan, check
@@ -123,6 +124,18 @@ class OvertakePlannerNode(Node):
         opponent = predict_opponent(s_seen, age, *self.opp_lap, self.track_length, p.plan_duration)
         gap = self.gap_to(float(np.interp(0.0, opponent.t, opponent.s)))
 
+        # Middle to middle distance at which the bumpers touch
+        car_length = (self.ego_car.length + max(p.car_length_range)) / 2
+
+        # Tucking in: brake until we are behind them with the margin, and not closing in anymore
+        if self.tucking_in:
+            behind = gap > car_length + p.margin_length and v <= opponent.v[0]
+            if behind or gap < -car_length:
+                self.stop(f"Tucked in at gap {gap:.2f} m")
+            else:
+                self.publish(self.tuck_in_plan(opponent, gap)[0])
+            return
+
         if self.attacking:
             # Successfull pass if we are a car length + margin ahead
             if gap < -(self.ego_car.length + max(p.car_length_range)) / 2 - p.margin_length:
@@ -144,22 +157,45 @@ class OvertakePlannerNode(Node):
                 self.get_logger().info(f"Passing on the raceline from {gap:.2f} m behind")
             self.attacking = True
             self.publish(plan)
-        # Contact is predicted, or we will not successfully overtake: abort, and tuck back in to the raceline
+
+        # Contact is predicted, or we will not successfully overtake: tuck in if we can, else commit if too late
         elif self.attacking:
-            brake = raceline_plan(s, v, self.line_s, np.zeros_like(self.line_v),
-                                  self.track_length, self.limits, p.plan_duration)
-            can_tuck_in, _ = check_plan(
-                brake, opponent, self.track_length, self.ego_car, p, margins=False)
-            still_behind = gap > (self.ego_car.length + max(p.car_length_range)) / 2
-            if can_tuck_in or still_behind:
-                self.stop(f"Tucking in at gap {gap:.2f} m: clear {clear}, ends ahead {passes}")
+            brake, can_tuck_in = self.tuck_in_plan(opponent, gap)
+            if can_tuck_in or gap > car_length:
+                self.get_logger().info(f"Tucking in at gap {gap:.2f} m: clear {clear}, ends ahead {passes}")
+                self.tucking_in = True
+                self.publish(brake)
             else:
                 self.get_logger().warn(f"Committed at gap {gap:.2f} m", throttle_duration_sec=0.5)
                 self.publish(plan)
 
+    def tuck_in_plan(self, opponent: Trajectory, gap: float) -> tuple[Trajectory, bool]:
+        """
+        Drop back behind them: a bit slower than they drive, or full braking if that would touch them.
+        Returns the plan, and whether it stays clear of them.
+        """
+        assert self.ego is not None and self.opp_lap is not None
+        s, _, v = self.ego
+        p = self.params
+
+        # Slower than them by the distance we still have to drop back: takes about 1 s
+        missing = (self.ego_car.length + max(p.car_length_range)) / 2 + p.margin_length - gap
+        opp_s, _, opp_v = self.opp_lap
+        follow = np.interp(self.line_s, opp_s, opp_v, period=self.track_length) - max(missing, 0.0)
+        follow = np.minimum(follow, self.line_v)    # never faster than the raceline
+        stop = np.zeros_like(follow)
+
+        for speeds in (follow, stop):
+            plan = raceline_plan(s, v, self.line_s, speeds, self.track_length, self.limits, p.plan_duration)
+            clear, _ = check_plan(plan, opponent, self.track_length, self.ego_car, p, margins=False)
+            if clear:
+                break
+        return plan, clear
+
     def stop(self, why: str) -> None:
         """State machine then leaves OVERTAKE."""
         self.attacking = False
+        self.tucking_in = False
         self.get_logger().info(why)
 
     def publish(self, plan: Trajectory) -> None:
