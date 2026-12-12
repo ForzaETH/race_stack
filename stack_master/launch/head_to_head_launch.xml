@@ -23,6 +23,14 @@
         <include file="$(find-pkg-share spline_planner)/launch/spline_planner_launch.xml" />
     </group>
 
+    <!-- OVERTAKE PLANNER: learns the opponent's lap (prediction) and passes them using it -->
+    <group if="$(eval '\'$(var overtake_mode)\' == \'overtake_planner\'')">
+        <include file="$(find-pkg-share prediction)/launch/opponent_prediction_launch.xml" />
+        <include file="$(find-pkg-share overtake_planner)/launch/overtake_planner_launch.xml">
+            <arg name="racecar_version" value="$(var racecar_version)" />
+        </include>
+    </group>
+
     <!-- PERCEPTION -->
     <let name="perception_params" value="$(find-pkg-share stack_master)/config/perception_params.yaml" />
     <let name="perception_params" value="$(find-pkg-share stack_master)/config/SIM/perception_params.yaml"

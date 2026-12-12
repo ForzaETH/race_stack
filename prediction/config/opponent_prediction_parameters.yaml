@@ -29,7 +29,7 @@ opponent_prediction:
       gt<>: [0.0]
   ds_min:
     type: double
-    default_value: 0.2
+    default_value: 0.3
     description: "Thinning: minimum progress between stored samples [m]"
     read_only: true
     validation:
@@ -51,10 +51,10 @@ opponent_prediction:
   laps_kept:
     type: int
     default_value: 2
-    description: "Complete laps kept besides the current one"
+    description: "Keep as many samples as this many full laps have"
     read_only: true
     validation:
-      gt_eq<>: [0]
+      gt<>: [0]
   fit_period:
     type: double
     default_value: 2.0

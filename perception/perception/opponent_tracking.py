@@ -222,7 +222,7 @@ def update_mode(
 
 
 def anchor(obs: Observation, shape: Shape, track_length, std_s=0.05, std_d=0.03,
-           std_unknown_s=0.30, std_unknown_d=0.10):
+           std_unknown_s=0.30, std_unknown_d=0.10, car_length_range=None, s_expected=0.0):
     """
     Measurement z = [s_rear, d] of a track's rear-centre from one observation, and its noise R (2x2).
     Missing parts are filled in with the learned shape; where the shape is unknown, the noise is raised
@@ -233,6 +233,14 @@ def anchor(obs: Observation, shape: Shape, track_length, std_s=0.05, std_d=0.03,
         s, ss = obs.s_rear, std_s
     elif np.isfinite(obs.s_front):
         s, ss = obs.s_front - MIN_FACE, std_unknown_s
+
+        # A car's "front" is either its real front or a piece of its rear corner, one scan can't tell:
+        # take the reading closest to where the track expects the rear
+        if car_length_range is not None:
+            lo, hi = min(car_length_range), max(car_length_range)
+            s_car = obs.s_front - (lo + hi) / 2
+            if abs(wrap_ds(s_car - s_expected, track_length)) < abs(wrap_ds(s - s_expected, track_length)):
+                s, ss = s_car, std_s + (hi - lo) / 2
     else:
         s, ss = obs.s_c, std_unknown_s
 
@@ -280,8 +288,10 @@ def step_tracks(tracks, observations, t, track_length, next_id, p, car_length, c
     Returns the updated list of tracks and the next free track id.
     """
 
-    def measure(obs, shape):
-        return anchor(obs, shape, track_length, std_s=p.meas_std_s, std_d=p.meas_std_d)
+    def measure(obs, tr):
+        car = p.car_length_range if tr.mode == Mode.MOVING else None    # moving = a car: known length
+        return anchor(obs, tr.shape, track_length, std_s=p.meas_std_s, std_d=p.meas_std_d,
+                      car_length_range=car, s_expected=tr.x[0])
 
     def needed_still_time(tr, obs):
         """Fast path: an object close ahead in our path is confirmed static after t_fast, everything else t_static."""
@@ -318,7 +328,7 @@ def step_tracks(tracks, observations, t, track_length, next_id, p, car_length, c
     pairs = []
     for ti, tr in enumerate(tracks):
         for oi, obs in enumerate(observations):
-            z, R = measure(obs, tr.shape)
+            z, R = measure(obs, tr)
             nis = nis_of(tr.x, tr.P, z, R, track_length)
             # A car can't jump: however uncertain a coasting track is, the detection must be physically near it
             near = (abs(wrap_ds(z[0] - tr.x[0], track_length)) < p.gate_max_ds
@@ -336,7 +346,7 @@ def step_tracks(tracks, observations, t, track_length, next_id, p, car_length, c
 
         # Update with the assigned observation, then learn the shape from it
         tr = tracks[ti]
-        z, R = measure(observations[oi], tr.shape)
+        z, R = measure(observations[oi], tr)
         tr.x, tr.P = kf_update(tr.x, tr.P, z, R, track_length)
         learn(tr, observations[oi])
         tr.t_last_hit = t
@@ -368,7 +378,7 @@ def step_tracks(tracks, observations, t, track_length, next_id, p, car_length, c
 
     # Start a new track for each observation nobody claimed (unless a track is already right there)
     for oi, obs in enumerate(observations):
-        z, R = measure(obs, Shape())
+        z, R = anchor(obs, Shape(), track_length, std_s=p.meas_std_s, std_d=p.meas_std_d)
         near = any(inside_footprint(z[0], z[1], tr.x[0], tr.x[1], track_length, car_length, car_width)
                    for tr in tracks)
         if oi not in used_obs and not near and len(tracks) < p.max_tracks:

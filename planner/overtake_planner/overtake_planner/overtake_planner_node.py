@@ -1,5 +1,6 @@
 """ROS 2 node: decides when to overtake and publishes the plan during the maneuver."""
 
+import copy
 import numpy as np
 import rclpy
 
@@ -92,6 +93,8 @@ class OvertakePlannerNode(Node):
         self.opp_seen = (opp.s_center, Time.from_msg(msg.header.stamp).nanoseconds * 1e-9)
 
     def opponent_cb(self, msg: OpponentTrajectory) -> None:
+        if msg.lap_count < 2:
+            return
         wpnts = list(msg.oppwpnts)
         self.opp_lap = (
             np.array([w.s_m for w in wpnts]),
@@ -132,15 +135,27 @@ class OvertakePlannerNode(Node):
 
         # Check if driving the raceline is safe
         plan = raceline_plan(s, v, self.line_s, self.line_v, self.track_length, self.limits, p.plan_duration)
-        clear, passes = check_plan(plan, opponent, self.track_length, self.ego_car, p)
+
+        # Full margin satisfaction when starting a maneuver only
+        clear, passes = check_plan(plan, opponent, self.track_length, self.ego_car, p, margins=not self.attacking)
+
         if clear and passes:
             if not self.attacking:
                 self.get_logger().info(f"Passing on the raceline from {gap:.2f} m behind")
             self.attacking = True
             self.publish(plan)
-        # No longer clear to pass, abort
+        # Contact is predicted, or we will not successfully overtake: abort, and tuck back in to the raceline
         elif self.attacking:
-            self.stop(f"Giving up at gap {gap:.2f} m: clear {clear}, ends ahead {passes}")
+            brake = raceline_plan(s, v, self.line_s, np.zeros_like(self.line_v),
+                                  self.track_length, self.limits, p.plan_duration)
+            can_tuck_in, _ = check_plan(
+                brake, opponent, self.track_length, self.ego_car, p, margins=False)
+            still_behind = gap > (self.ego_car.length + max(p.car_length_range)) / 2
+            if can_tuck_in or still_behind:
+                self.stop(f"Tucking in at gap {gap:.2f} m: clear {clear}, ends ahead {passes}")
+            else:
+                self.get_logger().warn(f"Committed at gap {gap:.2f} m", throttle_duration_sec=0.5)
+                self.publish(plan)
 
     def stop(self, why: str) -> None:
         """State machine then leaves OVERTAKE."""
@@ -148,12 +163,17 @@ class OvertakePlannerNode(Node):
         self.get_logger().info(why)
 
     def publish(self, plan: Trajectory) -> None:
+        """The raceline's waypoints from here to the end of the plan, at planned speeds."""
         step = self.line_s[1] - self.line_s[0]
         first, last = int(plan.s[0] / step), int(plan.s[-1] / step)
+        speeds = np.interp(np.arange(first, last + 1) * step, plan.s, plan.v)
         msg = OTWpntArray()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = "map"
-        msg.wpnts = [self.wpnts[i % len(self.wpnts)] for i in range(first, last + 1)]
+        for i, speed in zip(range(first, last + 1), speeds):
+            wpnt = copy.copy(self.wpnts[i % len(self.wpnts)])   # a copy: the raceline keeps its own speed
+            wpnt.vx_mps = float(speed)
+            msg.wpnts.append(wpnt)
         self.plan_pub.publish(msg)
 
 

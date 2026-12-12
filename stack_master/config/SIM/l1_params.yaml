@@ -23,7 +23,7 @@ controller:
     trailing_mode: True #True = Distance, False = Time
     prioritize_dyn: True
 
-    trailing_gap: 1.5 # Distance in meters or gap in seconds, depending on mode
+    trailing_gap: 1.2 # Distance in meters or gap in seconds, depending on mode
     trailing_p_gain: 0.5
     trailing_i_gain: 0.001
     trailing_d_gain: 0.2

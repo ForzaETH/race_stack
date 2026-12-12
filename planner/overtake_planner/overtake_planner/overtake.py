@@ -125,13 +125,15 @@ def raceline_plan(
     return Trajectory(t[keep], s[keep], np.zeros(keep.sum()), v[keep])
 
 
-def check_plan(plan: Trajectory, opponent: Trajectory, track_length: float, ego: EgoCar, p) -> tuple[bool, bool]:
+def check_plan(plan: Trajectory, opponent: Trajectory, track_length: float,
+               ego: EgoCar, p, margins: bool = True) -> tuple[bool, bool]:
     """
     Checks whether the plan keeps out of a box around the opponent for the whole trajectory.
 
         - plan: our trajectory (in base_link frame) from now
         - opponent: predicted trajectory (middle of the car, from perception)
         - p: planner parameters
+        - margins: keep the safety margins, or (False) only check that the cars don't touch
     """
     # Positions of the opponent at each moment of the plan
     s_opp = np.interp(plan.t, opponent.t, opponent.s)
@@ -144,11 +146,15 @@ def check_plan(plan: Trajectory, opponent: Trajectory, track_length: float, ego:
 
     # Box is defined as half of each car + margin. Where we are in front of the opponent, it
     # grows with the distance they drive: their predicted speed may be off, and we can't react there
-    need_side = (ego.width + max(p.car_width_range)) / 2 + p.margin_side
-    need_behind = (ego.length + max(p.car_length_range)) / 2 + p.margin_length
-    # distance = where they are predicted to be at each point in in the plan - where they are now
-    # We assume our prediction gets worse with distance
-    need_ahead = need_behind + p.prediction_error * (s_opp - s_opp[0])
+    need_side = (ego.width + max(p.car_width_range)) / 2
+    need_behind = (ego.length + max(p.car_length_range)) / 2
+    need_ahead = need_behind
+    if margins:
+        need_side += p.margin_side
+        need_behind += p.margin_length
+        # distance = where they are predicted to be at each point in in the plan - where they are now
+        # We assume our prediction gets worse with distance
+        need_ahead = need_behind + p.prediction_error * (s_opp - s_opp[0])
 
     # Safe: if any one of the conditions hold
     beside = side >= need_side

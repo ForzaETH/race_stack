@@ -119,7 +119,6 @@ class OpponentPredictionNode(Node):
             ds = s - self.last_s
             if ds < -L / 2:                     # crossed the finish line
                 self.lap += 1
-                self.samples = [x for x in self.samples if x[3] >= self.lap - self.params.laps_kept]
                 t_oldest = self.samples[0][0] if self.samples else t
                 self.history = [h for h in self.history if h[0] >= t_oldest - 1.0]
             elif ds > L / 2:                    # jittered back over it
@@ -134,6 +133,10 @@ class OpponentPredictionNode(Node):
         self.last_s = s
         self.samples.append((t, s, opp.d_center, self.lap))
         self.n_added += 1
+
+        # Keep as many points as lap_kept full laps have
+        n_max = int(self.params.laps_kept * L / self.params.ds_min)
+        self.samples = self.samples[-n_max:]
 
     def check_on_trajectory(self, s: float, d: float) -> None:
         """Compare a detection with the prediction; republish the trajectory when the verdict changes."""
