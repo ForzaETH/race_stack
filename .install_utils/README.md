@@ -38,26 +38,44 @@ sudo curl -fsSL -o /etc/udev/rules.d/99-realsense-libusb.rules \
   https://raw.githubusercontent.com/IntelRealSense/librealsense/master/config/99-realsense-libusb.rules
 
 # 2. IIO rules for cameras whose IMU is exposed via the kernel HID-SENSOR
-#    framework (e.g. D436). Not needed for D435i, which routes the IMU over
+#    framework (D436, D455). Not needed for D435i, which routes the IMU over
 #    UVC, but harmless to install either way.
-sudo tee /etc/udev/rules.d/88-realsense-iio.rules > /dev/null <<'EOF'
-SUBSYSTEM=="iio", KERNEL=="iio:device*", ATTR{name}=="gyro_3d",  GROUP="plugdev", MODE="0664", RUN+="/bin/sh -c 'chmod -R g+w /sys%p/scan_elements /sys%p/buffer /sys%p/trigger'"
-SUBSYSTEM=="iio", KERNEL=="iio:device*", ATTR{name}=="accel_3d", GROUP="plugdev", MODE="0664", RUN+="/bin/sh -c 'chmod -R g+w /sys%p/scan_elements /sys%p/buffer /sys%p/trigger'"
-EOF
+#    GROUP/MODE only cover the /dev/iio:device* node; the sysfs attributes
+#    librealsense writes (sampling_frequency, hysteresis, scan_elements, buffer,
+#    ...) stay root:root unless the RUN chgrp's them too.
+#    Uses group video, which the container user already has via group_add.
+echo 'SUBSYSTEM=="iio", KERNEL=="iio:device*", ATTR{name}=="gyro_3d|accel_3d", GROUP="video", MODE="0660", RUN+="/bin/sh -c '"'"'cd /sys%p && chgrp -R video in_* current_timestamp_clock scan_elements buffer buffer0 trigger && chmod -R g+w in_* current_timestamp_clock scan_elements buffer buffer0 trigger'"'"'"' \
+  | sudo tee /etc/udev/rules.d/88-realsense-iio.rules
 
-# 3. Reload and replug the camera
+# 3. Keep the kernel from autosuspending the camera: it drops off the bus and
+#    often comes back on USB 2 (Device disconnected / DQBUF failed with ENODEV)
+echo 'ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="8086", ATTR{power/control}="on"' \
+  | sudo tee /etc/udev/rules.d/90-realsense-no-autosuspend.rules
+
+# 4. Reload and replug the camera
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
-The container user must then be in `plugdev` to pick up the new permissions.
-Add GID 46 to `group_add` in `docker-compose.yaml` (`race_stack` service) and
-recreate the container.
+Check after replugging:
+
+```bash
+ls -la /dev/iio*                                           # crw-rw---- root video
+ls -la /sys/bus/iio/devices/iio:device*/ | grep -E "in_"   # root video, rw-rw-r--
+cat /sys/bus/usb/devices/*/power/control                   # on for the RealSense
+```
+
+Set `CAMERA_MODEL` (`d435`, `d436` or `d455`) in `.env` and recreate the
+container. It selects `stack_master/config/camera/<model>_config.yaml` and the
+VIO calibration; when unset, the bringup falls back to the D435 config.
 
 Plug the camera into a USB 3 port (blue). librealsense will open depth/RGB/IR
 streams on USB 2, but isochronous bandwidth reservation for multiple streams
 usually fails (`Frames didn't arrived within 5 seconds`), so VIO won't work.
 Check with `lsusb -t` — the RealSense line should show `5000M` or `10000M`,
-not `480M`.
+not `480M`. In the container, where `lsusb` is not installed:
+`for d in /sys/bus/usb/devices/*; do [ "$(cat $d/idVendor 2>/dev/null)" = 8086 ] && echo "$(basename $d) $(cat $d/speed)Mbps"; done`.
+If the camera keeps re-enumerating or falls back to USB 2 on one port, try
+another USB 3 port: on BEE1 one port was unstable while another held 5000M.
 
 ## How to use (VSCode devcontainer)
 

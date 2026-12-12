@@ -1,0 +1,6 @@
+# Kalibr Aprilgrid target:
+target_type: 'aprilgrid'
+tagCols: 10
+tagRows: 7
+tagSize: 0.025      # edge length of one black tag [m]
+tagSpacing: 0.3     # gap between tags / tagSize = 0.0075 / 0.025
