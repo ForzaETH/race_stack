@@ -6,6 +6,7 @@ Pure Python (no ROS).
 
 from dataclasses import dataclass
 import numpy as np
+from typing import NamedTuple
 
 
 @dataclass
@@ -63,8 +64,7 @@ class EgoCar:
     wheelbase: float    # rear to front axle [m]
 
 
-@dataclass
-class Limits:
+class Limits(NamedTuple):
     """How hard we drive, taken from our raceline at its current speed."""
     accel: float    # [m/s^2]
     brake: float    # [m/s^2]
