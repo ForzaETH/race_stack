@@ -34,6 +34,13 @@ overtake_planner:
     type: double
     default_value: 0.05
     description: "Wrongness of the predicted opponent speed may be: the keep out box grows by this times the distance they drive"
+  min_laps_seen:
+    type: int
+    default_value: 1
+    description: "Do not attack before we have followed the opponent for this many full laps"
+    read_only: true
+    validation:
+      gt_eq<>: [1]
   max_speed_uncertainty:
     type: double
     default_value: 0.1
@@ -66,4 +73,10 @@ overtake_planner:
     read_only: true
     validation:
       gt<>: [0.0]
-  
+  solve_time:
+    type: double
+    default_value: 0.25
+    description: "Time we allow for the search [s]: the line starts where we will be after it. Not a limit, a later line is still used if it works"
+    read_only: true
+    validation:
+      gt_eq<>: [0.0]

@@ -50,7 +50,6 @@ class OvertakePlannerNode(Node):
         self.create_subscription(OpponentTrajectory, "/opponent_trajectory", self.opponent_cb, LATCHED_QOS)
 
         # The attack (overtaking pass)
-        self.solve_time = 0.1   # how long the solver takes to find a line [s], measured
         self.attacking = False
         self.tucking_in = False  # braking to get back behind the opponent
         # The line we attack on, at each raceline waypoint: offset [m] and speed [m/s]
@@ -127,7 +126,7 @@ class OvertakePlannerNode(Node):
         self.opp_seen = (opp.s_center, Time.from_msg(msg.header.stamp).nanoseconds * 1e-9)
 
     def opponent_cb(self, msg: OpponentTrajectory) -> None:
-        if msg.lap_count < 2:
+        if msg.lap_count < self.params.min_laps_seen:
             return
         self.opp_on_lap = msg.opp_is_on_trajectory
 
@@ -207,8 +206,8 @@ class OvertakePlannerNode(Node):
         # The raceline is blocked: look for another way past
         if not self.attacking and not (clear and passes):
             # It takes a moment: plan from where both cars will be by then
-            s_then = (s + v_along * self.solve_time) % self.track_length
-            opponent = predict_opponent(s_seen, age + self.solve_time, *self.opp_lap, self.track_length, 2 * p.plan_duration)
+            s_then = (s + v_along * p.solve_time) % self.track_length
+            opponent = predict_opponent(s_seen, age + p.solve_time, *self.opp_lap, self.track_length, 2 * p.plan_duration)
             found = find_pass(s_then, d, heading, v, opponent, self.line, self.ego_car, self.limits, self.max_curvature, p)
             if found is None:
                 return
@@ -216,7 +215,7 @@ class OvertakePlannerNode(Node):
 
             # Does it still work from where we really are now?
             took = self.get_clock().now().nanoseconds * 1e-9 - now
-            self.solve_time = 0.5 * self.solve_time + 0.5 * took
+            self.get_logger().info(f"Search took {1000 * took:.0f} ms")
             self.ego, self.ego_time = ((s + v_along * took) % self.track_length, d, v, heading), now + took
             opponent = predict_opponent(s_seen, age + took, *self.opp_lap, self.track_length, 2 * p.plan_duration)
             plan = self.plan_along(self.attack_v)
@@ -251,10 +250,13 @@ class OvertakePlannerNode(Node):
         self.attack_end = self.ego[0]
         if found is not None:
             self.attack_end = found.s[-1]
-            ahead = (self.line_s - found.s[0]) % self.track_length     # from the start of the line to each waypoint
-            on_line = ahead <= found.s[-1] - found.s[0]
-            self.attack_d[on_line] = np.interp(found.s[0] + ahead[on_line], found.s, found.d)
-            self.attack_v[on_line] = np.interp(found.s[0] + ahead[on_line], found.s, found.v)
+            # The line starts a bit ahead of us: until there, keep the offset and speed it starts with
+            s = self.ego[0]
+            line_s = (found.s[0] - s) % self.track_length + found.s - found.s[0]    # from us to each point of the line
+            ahead = (self.line_s - s) % self.track_length                           # from us to each waypoint
+            on_line = ahead <= line_s[-1]
+            self.attack_d[on_line] = np.interp(ahead[on_line], line_s, found.d)
+            self.attack_v[on_line] = np.interp(ahead[on_line], line_s, found.v)
 
     def plan_along(self, speeds: np.ndarray) -> Trajectory:
         """

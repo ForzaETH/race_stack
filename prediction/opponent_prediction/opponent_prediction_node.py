@@ -58,6 +58,7 @@ class OpponentPredictionNode(Node):
         # The opponent is the closest dynamic obstacle ahead of us (within a window)
         self.lap = 0
         self.last_s: float | None = None
+        self.first_s: float | None = None          # where we first saw them [m]
         self.samples: list[tuple[float, float, float, int]] = []  # (t, s, d, lap), thinned
         self.history: list[tuple[float, float]] = []              # (t, s unwrapped) of every message, for the speed
 
@@ -131,6 +132,8 @@ class OpponentPredictionNode(Node):
         if thin:
             return
         self.last_s = s
+        if self.first_s is None:
+            self.first_s = s
         self.samples.append((t, s, opp.d_center, self.lap))
         self.n_added += 1
 
@@ -182,19 +185,22 @@ class OpponentPredictionNode(Node):
             self.get_logger().error(f"GP fit failed: {e}")
             return
 
-        self.traj_msg = self.to_msg(self.prediction)
+        # Full laps they have driven since we first saw them, up to the last sample in this fit
+        assert self.track_length is not None and self.first_s is not None
+        driven = lap[-1] * self.track_length + s[-1] - self.first_s
+        self.traj_msg = self.to_msg(self.prediction, int(driven // self.track_length))
         self.traj_pub.publish(self.traj_msg)
         self.get_logger().info(
             f"GP fit: {ok.sum()} samples, {len(np.unique(lap))} laps, {time.perf_counter() - t0:.1f} s")
         self.marker_pub.publish(self.to_markers(self.prediction))
 
-    def to_msg(self, p: OpponentPrediction) -> OpponentTrajectory:
+    def to_msg(self, p: OpponentPrediction, laps_seen: int) -> OpponentTrajectory:
         xy = self.to_xy(p.d_mean)
         vs_std = (p.vs_upper - p.vs_lower) / (2 * self.params.n_std)  # band half-width in std
         msg = OpponentTrajectory()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = "map"
-        msg.lap_count = self.lap
+        msg.lap_count = laps_seen
         msg.opp_is_on_trajectory = self.on_trajectory
         msg.oppwpnts = [
             OppWpnt(id=i, s_m=float(p.s[i]), d_m=float(p.d_mean[i]), x_m=float(xy[i, 0]), y_m=float(xy[i, 1]),
