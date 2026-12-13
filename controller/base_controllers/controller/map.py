@@ -388,8 +388,9 @@ class MAP_Controller:
         """
         if distance is None:
             distance = self.t_clip_min
-        d_distance = distance
-        waypoints_distance = 0.1
-        d_index= int(d_distance/waypoints_distance + 0.5)
+        # Measure along the waypoints: beside the raceline they are not evenly spaced
+        ahead = waypoints[idx_waypoint_behind_car:]
+        steps = np.linalg.norm(np.diff(ahead, axis=0), axis=1)
+        along = np.append(0.0, np.cumsum(steps))
 
-        return np.array(waypoints[min(len(waypoints) -1, idx_waypoint_behind_car + d_index)]) 
+        return np.array(ahead[np.argmin(abs(along - distance))])
