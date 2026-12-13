@@ -7,7 +7,10 @@ import rclpy
 from rclpy._rclpy_pybind11 import RCLError
 from rclpy.node import Node
 from rclpy.time import Time
+from geometry_msgs.msg import Point
 from nav_msgs.msg import Odometry
+from std_msgs.msg import ColorRGBA
+from visualization_msgs.msg import Marker, MarkerArray
 
 from f110_msgs.msg import ObstacleArray, OpponentTrajectory, OTWpntArray, WpntArray
 from forza_config_ros import load_car_config_ros
@@ -38,6 +41,7 @@ class OvertakePlannerNode(Node):
 
         # State of ego and opponent
         self.ego: tuple[float, float, float, float] | None = None               # s [m], d [m], v [m/s], heading [rad]
+        self.ego_time = 0.0                                                     # when we were there [s]
         self.opp_seen: tuple[float, float] | None = None                        # s [m], time of the detection [s]
         self.opp_lap: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None   # s, d, v learned by the GP
         self.opp_on_lap = False                                                 # true if opponent is driving the predicted lap
@@ -46,12 +50,15 @@ class OvertakePlannerNode(Node):
         self.create_subscription(OpponentTrajectory, "/opponent_trajectory", self.opponent_cb, LATCHED_QOS)
 
         # The attack (overtaking pass)
+        self.solve_time = 0.1   # how long the solver takes to find a line [s], measured
         self.attacking = False
         self.tucking_in = False  # braking to get back behind the opponent
         # The line we attack on, at each raceline waypoint: offset [m] and speed [m/s]
         self.attack_d: np.ndarray | None = None
         self.attack_v: np.ndarray | None = None
+        self.attack_end = 0.0   # where this line is back on the raceline [m]
         self.plan_pub = self.create_publisher(OTWpntArray, "/planner/avoidance/otwpnts", 10)
+        self.marker_pub = self.create_publisher(MarkerArray, "/planner/avoidance/markers", 10)
 
         # 20 Hz: predict, plan, check
         self.create_timer(0.05, self.loop)
@@ -102,6 +109,7 @@ class OvertakePlannerNode(Node):
         speed = msg.twist.twist.linear  # along (x) and across (y) the raceline
         heading = float(np.arctan2(speed.y, max(speed.x, 0.1)))
         self.ego = (msg.pose.pose.position.x, msg.pose.pose.position.y, speed.x, heading)
+        self.ego_time = Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
 
     def obstacles_cb(self, msg: ObstacleArray) -> None:
         if self.ego is None or self.raceline is None or self.scaled_raceline is None:
@@ -137,10 +145,15 @@ class OvertakePlannerNode(Node):
         if self.ego is None or self.opp_seen is None or self.opp_lap is None:
             return
 
-        # Get ego state
+        now = self.get_clock().now().nanoseconds * 1e-9
+
+        # Get ego state, moved to where we are now: while the solver runs, we receive no new positions
         s, d, v, heading = self.ego
+        s = (s + v * max(now - self.ego_time, 0.0)) % self.track_length
+        self.ego, self.ego_time = (s, d, v, heading), now
+
         s_seen, t_seen = self.opp_seen
-        age = max(self.get_clock().now().nanoseconds * 1e-9 - t_seen, 0.0)
+        age = max(now - t_seen, 0.0)
         p = self.params
 
         # Predict opponent state
@@ -161,8 +174,9 @@ class OvertakePlannerNode(Node):
             return
 
         if self.attacking:
-            # Successful pass if we are a car length + margin ahead, and back near the raceline
-            if gap < -car_length - p.margin_length and abs(d) < p.margin_side:
+            # Successful pass if we are a car length + margin ahead, and have driven our line to its end
+            line_done = (s - self.attack_end) % self.track_length < self.track_length / 2
+            if gap < -car_length - p.margin_length and line_done:
                 self.stop("ATTACK SUCCESSFUL!")
                 return
 
@@ -182,16 +196,29 @@ class OvertakePlannerNode(Node):
 
         # The raceline is blocked: look for another way past
         if not self.attacking and not (clear and passes):
-            found = find_pass(s, d, heading, v, opponent, self.line, self.ego_car, self.limits, self.max_curvature, p)
+            # It takes a moment: plan from where both cars will be by then
+            s_then = (s + v * self.solve_time) % self.track_length
+            opponent = predict_opponent(s_seen, age + self.solve_time, *self.opp_lap, self.track_length, 2 * p.plan_duration)
+            found = find_pass(s_then, d, heading, v, opponent, self.line, self.ego_car, self.limits, self.max_curvature, p)
             if found is None:
                 return
             self.choose_line(found)
-            plan, clear, passes = found, True, True
+
+            # Does it still work from where we really are now?
+            took = self.get_clock().now().nanoseconds * 1e-9 - now
+            self.solve_time = 0.5 * self.solve_time + 0.5 * took
+            self.ego, self.ego_time = ((s + v * took) % self.track_length, d, v, heading), now + took
+            opponent = predict_opponent(s_seen, age + took, *self.opp_lap, self.track_length, 2 * p.plan_duration)
+            plan = self.plan_along(self.attack_v)
+            clear, passes = check_plan(plan, opponent, self.track_length, self.ego_car, p, margins=False)
+            if not (clear and passes):
+                return
 
         if clear and passes:
             if not self.attacking:
                 self.get_logger().info(
                     f"Passing from {gap:.2f} m behind, up to {np.abs(plan.d).max():.2f} m off the raceline")
+                self.draw(self.to_msg(plan))
             self.attacking = True
             self.publish(plan)
 
@@ -208,8 +235,11 @@ class OvertakePlannerNode(Node):
 
     def choose_line(self, found: Trajectory | None = None) -> None:
         """Attack on the raceline, or on the line that was found. After its end we continue on the raceline."""
+        assert self.ego is not None
         self.attack_d, self.attack_v = np.zeros_like(self.line_s), self.line_v.copy()
+        self.attack_end = self.ego[0]
         if found is not None:
+            self.attack_end = found.s[-1]
             ahead = (self.line_s - found.s[0]) % self.track_length     # from the start of the line to each waypoint
             on_line = ahead <= found.s[-1] - found.s[0]
             self.attack_d[on_line] = np.interp(found.s[0] + ahead[on_line], found.s, found.d)
@@ -256,7 +286,7 @@ class OvertakePlannerNode(Node):
         self.tucking_in = False
         self.get_logger().info(why)
 
-    def publish(self, plan: Trajectory) -> None:
+    def to_msg(self, plan: Trajectory) -> OTWpntArray:
         """The plan as waypoints: the raceline's, moved sideways and at the planned speeds."""
         step = self.line_s[1] - self.line_s[0]
         numbers = np.arange(int(plan.s[0] / step), int(plan.s[-1] / step) + 1)
@@ -274,7 +304,21 @@ class OvertakePlannerNode(Node):
             wpnt.d_m = float(d)
             wpnt.vx_mps = float(v)
             msg.wpnts.append(wpnt)
-        self.plan_pub.publish(msg)
+        return msg
+
+    def publish(self, plan: Trajectory) -> None:
+        self.plan_pub.publish(self.to_msg(plan))
+
+    def draw(self, msg: OTWpntArray) -> None:
+        """Show the line in RViz until the next attack: red = slow, green = fast."""
+        line = Marker(header=msg.header, ns="attack", type=Marker.LINE_STRIP)
+        line.scale.x = 0.06             # width [m]
+        line.pose.orientation.w = 1.0
+        for wpnt in msg.wpnts:
+            fast = min(wpnt.vx_mps / self.limits.speed, 1.0)
+            line.points.append(Point(x=wpnt.x_m, y=wpnt.y_m, z=0.05))
+            line.colors.append(ColorRGBA(r=1.0 - fast, g=fast, b=0.0, a=1.0))
+        self.marker_pub.publish(MarkerArray(markers=[line]))
 
 
 def main(args=None) -> None:

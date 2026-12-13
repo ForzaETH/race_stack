@@ -193,6 +193,10 @@ def search(s, kappa, d_min, d_max, v_line, d_now, v_now, limits, box):
     return arrival, speed, came_from
 
 
+# Slices after the pass is over, as room for the smooth line to settle on the raceline
+ROOM = 4
+
+
 def opponent_box(s_now: float, opponent: Trajectory, track_length: float, ego: EgoCar, p) -> Box:
     """
     The box to stay out of, the same as in check_plan.
@@ -229,22 +233,29 @@ def rough_line(track: Track, v_line: np.ndarray, d_now: float, v_now: float,
     arrival, speed, came_from = search(middle, track.kappa, track.d_min, track.d_max,
                                        v_line, d_now, v_now, limits, box)
 
-    # Take the state on the last slice that arrives the earliest
+    # Earliest arrival on the raceline, for each slice
     on_line = nearest(D_GRID, 0.0)
-    last = arrival[-1, on_line]
-    if np.isinf(last.min()):
+    earliest = arrival[:, on_line].min(axis=(1, 2))
+
+    # The pass is over at the first slice where we are on the raceline and ahead of them
+    s_opp = (middle - box.behind + box.growth * box.s_now) / (1 + box.growth)
+    over = np.flatnonzero(earliest < np.interp(s_opp, box.s, box.t, left=-1.0))
+    if len(over) == 0:
         return None
-    b, c = np.unravel_index(np.argmin(last), last.shape)
+    last = min(over[0] + ROOM, len(track.s) - 1)
+    if np.isinf(earliest[last]):
+        last = over[0]
+    b, c = np.unravel_index(np.argmin(arrival[last, on_line]), arrival[last, on_line].shape)
     state = (on_line, b, c)
 
     # Run up the chain to get the rough line
-    t, d, v = np.zeros((3, len(track.s)))
-    for i in reversed(range(len(track.s))):
+    t, d, v = np.zeros((3, last + 1))
+    for i in reversed(range(last + 1)):
         t[i], d[i], v[i] = arrival[i][state], D_GRID[state[0]], speed[i][state]
         state = tuple(came_from[i][state])
     d[0] = d_now
 
-    return Trajectory(t, track.s, d, v)
+    return Trajectory(t, track.s[:last + 1], d, v)
 
 
 class Rules(NamedTuple):
@@ -425,7 +436,10 @@ def find_pass(s_now: float, d_now: float, heading_now: float, v_now: float, oppo
     if line is None:
         return None
 
-    # Smooth it
+    # Smooth it, up to where the pass is over
+    keep = fine.s <= line.s[-1] + 1e-6
+    fine = Track(fine.s[keep], fine.kappa[keep], fine.d_min[keep], fine.d_max[keep])
+    v_fine = v_fine[keep]
     for _ in range(3):
         result = smooth_line(fine, line, v_fine[-1], heading_now, box, ego, limits, max_curvature)
         if result is None:
