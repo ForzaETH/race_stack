@@ -38,7 +38,6 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'overtake_node = overtake_planner.overtake_node:main',
             'overtake_planner = overtake_planner.overtake_planner_node:main',
         ],
     },
