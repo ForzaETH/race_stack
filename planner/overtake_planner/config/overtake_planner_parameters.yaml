@@ -34,6 +34,13 @@ overtake_planner:
     type: double
     default_value: 0.05
     description: "Wrongness of the predicted opponent speed may be: the keep out box grows by this times the distance they drive"
+  max_speed_uncertainty:
+    type: double
+    default_value: 0.1
+    description: "Ignore a learned opponent lap if its typical speed uncertainty (std) is more than this fraction of their speed"
+    read_only: true
+    validation:
+      gt<>: [0.0]
 
   # Keep-out box around the opponent
   margin_length:
@@ -54,8 +61,8 @@ overtake_planner:
   # Ego plan
   plan_duration:
     type: double
-    default_value: 6.0
-    description: "How far ahead we plan: a pass must be finished within this time [s]"
+    default_value: 8.0
+    description: "How far ahead we plan [s]. A line that takes longer is planned and checked to its end"
     read_only: true
     validation:
       gt<>: [0.0]

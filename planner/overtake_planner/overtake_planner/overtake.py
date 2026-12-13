@@ -6,6 +6,7 @@ Pure Python (no ROS).
 
 from dataclasses import dataclass
 import numpy as np
+from numba import njit
 from typing import NamedTuple
 
 
@@ -89,6 +90,24 @@ def raceline_limits(v_full: np.ndarray, ax_full: np.ndarray, kappa: np.ndarray, 
     )
 
 
+@njit(cache=True)
+def follow_speeds(v_now: float, v_line: np.ndarray, ds: float, limits: Limits) -> np.ndarray:
+    """
+    Our speed [m/s] every ds metres: as close to v_line as the acceleration limits allow.
+
+        - v_now: our speed at the start [m/s]
+        - v_line: the speed we want at each point [m/s]
+    """
+    v = np.empty_like(v_line)
+    v[0] = max(v_now, 0.1)
+    for i in range(len(v) - 1):
+        # v^2 = v_0^2 + 2 * a * ds
+        fastest = np.sqrt(v[i]**2 + 2 * limits.accel * ds)
+        slowest = np.sqrt(max(v[i]**2 - 2 * limits.brake * ds, 0.1**2))
+        v[i + 1] = min(max(v_line[i + 1], slowest), fastest)
+    return v
+
+
 def raceline_plan(
     s_now: float,
     v_now: float,
@@ -112,13 +131,7 @@ def raceline_plan(
     v_line = np.interp(s, line_s, line_v, period=track_length)
 
     # Race at the raceline speed, capped at the acceleration limits
-    v = np.empty_like(s)
-    v[0] = max(v_now, 0.1)
-    for i in range(len(s) - 1):
-        # v^2 = v_0^2 + 2 * a * ds
-        fastest = np.sqrt(v[i] ** 2 + 2 * limits.accel * ds)
-        slowest = np.sqrt(max(v[i]**2 - 2 * limits.brake * ds, 0.1**2))
-        v[i + 1] = np.clip(v_line[i + 1], slowest, fastest)
+    v = follow_speeds(v_now, v_line, ds, limits)
 
     t = travel_time(s, v)
     keep = t <= duration

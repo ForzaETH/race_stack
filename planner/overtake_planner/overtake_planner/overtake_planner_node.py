@@ -40,7 +40,7 @@ class OvertakePlannerNode(Node):
         self.create_subscription(WpntArray, "/global_waypoints_scaled", self.scaled_raceline_cb, LATCHED_QOS)
 
         # State of ego and opponent
-        self.ego: tuple[float, float, float, float] | None = None               # s [m], d [m], v [m/s], heading [rad]
+        self.ego: tuple[float, float, float, float] | None = None               # s [m], d [m], speed [m/s], heading [rad]
         self.ego_time = 0.0                                                     # when we were there [s]
         self.opp_seen: tuple[float, float] | None = None                        # s [m], time of the detection [s]
         self.opp_lap: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None   # s, d, v learned by the GP
@@ -108,7 +108,9 @@ class OvertakePlannerNode(Node):
     def ego_cb(self, msg: Odometry) -> None:
         speed = msg.twist.twist.linear  # along (x) and across (y) the raceline
         heading = float(np.arctan2(speed.y, max(speed.x, 0.1)))
-        self.ego = (msg.pose.pose.position.x, msg.pose.pose.position.y, speed.x, heading)
+        # Our real speed: more than the speed along the raceline if we drive diagonally
+        v = float(np.hypot(speed.x, speed.y))
+        self.ego = (msg.pose.pose.position.x, msg.pose.pose.position.y, v, heading)
         self.ego_time = Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
 
     def obstacles_cb(self, msg: ObstacleArray) -> None:
@@ -127,12 +129,19 @@ class OvertakePlannerNode(Node):
     def opponent_cb(self, msg: OpponentTrajectory) -> None:
         if msg.lap_count < 2:
             return
+        self.opp_on_lap = msg.opp_is_on_trajectory
+
+        # Ignore a lap the GP itself is unsure about, keep the last good one
         wpnts = list(msg.oppwpnts)
+        uncertainty = np.median([np.sqrt(w.vs_var) / max(w.proj_vs_mps, 0.1) for w in wpnts])
+        if uncertainty > self.params.max_speed_uncertainty:
+            self.get_logger().info(f"Ignoring the learned lap: speed uncertain by {100 * uncertainty:.0f} %")
+            return
+
         self.opp_lap = (
             np.array([w.s_m for w in wpnts]),
             np.array([w.d_m for w in wpnts]),
             np.array([w.proj_vs_mps for w in wpnts]))
-        self.opp_on_lap = msg.opp_is_on_trajectory
 
     def gap_to(self, s: float) -> float:
         assert self.ego is not None
@@ -149,7 +158,8 @@ class OvertakePlannerNode(Node):
 
         # Get ego state, moved to where we are now: while the solver runs, we receive no new positions
         s, d, v, heading = self.ego
-        s = (s + v * max(now - self.ego_time, 0.0)) % self.track_length
+        v_along = v * np.cos(heading)   # our speed along the raceline [m/s]
+        s = (s + v_along * max(now - self.ego_time, 0.0)) % self.track_length
         self.ego, self.ego_time = (s, d, v, heading), now
 
         s_seen, t_seen = self.opp_seen
@@ -197,7 +207,7 @@ class OvertakePlannerNode(Node):
         # The raceline is blocked: look for another way past
         if not self.attacking and not (clear and passes):
             # It takes a moment: plan from where both cars will be by then
-            s_then = (s + v * self.solve_time) % self.track_length
+            s_then = (s + v_along * self.solve_time) % self.track_length
             opponent = predict_opponent(s_seen, age + self.solve_time, *self.opp_lap, self.track_length, 2 * p.plan_duration)
             found = find_pass(s_then, d, heading, v, opponent, self.line, self.ego_car, self.limits, self.max_curvature, p)
             if found is None:
@@ -207,7 +217,7 @@ class OvertakePlannerNode(Node):
             # Does it still work from where we really are now?
             took = self.get_clock().now().nanoseconds * 1e-9 - now
             self.solve_time = 0.5 * self.solve_time + 0.5 * took
-            self.ego, self.ego_time = ((s + v * took) % self.track_length, d, v, heading), now + took
+            self.ego, self.ego_time = ((s + v_along * took) % self.track_length, d, v, heading), now + took
             opponent = predict_opponent(s_seen, age + took, *self.opp_lap, self.track_length, 2 * p.plan_duration)
             plan = self.plan_along(self.attack_v)
             clear, passes = check_plan(plan, opponent, self.track_length, self.ego_car, p, margins=False)
@@ -222,10 +232,11 @@ class OvertakePlannerNode(Node):
             self.attacking = True
             self.publish(plan)
 
-        # Contact is predicted, or we will not successfully overtake: tuck in if we can, else commit if too late
+        # Contact is predicted, or we will not successfully overtake: tuck in if we can, else commit if too late.
+        # Never tuck in once we are ahead: we would brake right beside them
         elif self.attacking:
             brake, can_tuck_in = self.tuck_in_plan(opponent, gap)
-            if can_tuck_in or gap > car_length:
+            if gap > 0 and (can_tuck_in or gap > car_length):
                 self.get_logger().info(f"Tucking in at gap {gap:.2f} m: clear {clear}, ends ahead {passes}")
                 self.tucking_in = True
                 self.publish(brake)
@@ -246,17 +257,27 @@ class OvertakePlannerNode(Node):
             self.attack_v[on_line] = np.interp(found.s[0] + ahead[on_line], found.s, found.v)
 
     def plan_along(self, speeds: np.ndarray) -> Trajectory:
-        """Drive the attack line from here, at these speeds [m/s] (one per raceline waypoint)."""
+        """
+        Drive the attack line from here, at these speeds [m/s] (one per raceline waypoint).
+        The plan covers plan_duration, or more if we need longer to reach the end of the line.
+        """
         assert self.ego is not None and self.attack_d is not None
         s, _, v, _ = self.ego
-        plan = raceline_plan(s, v, self.line_s, speeds, self.track_length, self.limits, self.params.plan_duration)
+        duration = self.params.plan_duration
+        plan = raceline_plan(s, v, self.line_s, speeds, self.track_length, self.limits, 2 * duration)
         plan.d = np.interp(plan.s, self.line_s, self.attack_d, period=self.track_length)
 
         # Off the raceline our path is longer or shorter: same formula as in drive_step
         kappa = np.interp(plan.s, self.line_s, self.line.kappa, period=self.track_length)
         path = np.hypot(np.diff(plan.s) * (1 - kappa * plan.d)[:-1], np.diff(plan.d))
         plan.t = travel_time(np.append(0.0, np.cumsum(path)), plan.v)
-        return plan
+
+        # What is left of the line [m]. More than half a lap: we are already past its end
+        left = (self.attack_end - s) % self.track_length
+        if left > self.track_length / 2:
+            left = 0.0
+        keep = (plan.t <= duration) | (plan.s <= s + left)
+        return Trajectory(plan.t[keep], plan.s[keep], plan.d[keep], plan.v[keep])
 
     def tuck_in_plan(self, opponent: Trajectory, gap: float) -> tuple[Trajectory, bool]:
         """
