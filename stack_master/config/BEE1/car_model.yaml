@@ -5,6 +5,7 @@ lf: 0.1513 # [geometry]
 lr: 0.1737 # [geometry]
 wheelbase: 0.325 # [geometry]
 width_m: 0.31  # [geometry]
+length_m: 0.55 
 h_cg: 0.0531 # [geometry]
 a_max: 5.0   # [motor] = actuation_manager limits: the planners plan within what the car may drive
 a_min: -5.0  # [motor]

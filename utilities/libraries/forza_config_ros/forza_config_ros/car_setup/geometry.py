@@ -13,6 +13,7 @@ def run(args) -> None:
     rl, rr = ask('rear left [kg]'), ask('rear right [kg]')
     wheelbase = ask('Wheelbase length (measure from front wheel nut to rear wheel nut) [m]')
     width = ask('Width at the widest point [m]')
+    length = ask('Length, bumper to bumper [m]')
 
     m = fl + fr + rl + rr
     m_front = fl + fr
@@ -44,11 +45,11 @@ def run(args) -> None:
               f'  - tie them on the centre line, symmetric about the CoG ({lr:.3f} m in front of the rear axle), 20-30 cm apart\n'
               '  - twist it gently (< 10 deg) and let go: it should rotate, not swing\n'
               '  - time 20 full oscillations (there and back = 1)\n')
-        length = ask('string length L, pivot to car [m]')
+        string_length = ask('string length L, pivot to car [m]')
         spacing = ask('string spacing d at the car [m]')
         n = 20
         period = ask(f'time for {n} oscillations [s]') / n
-        Iz = m * 9.81 * spacing**2 * period**2 / (16 * math.pi**2 * length)
+        Iz = m * 9.81 * spacing**2 * period**2 / (16 * math.pi**2 * string_length)
         print(f'  T {period:.3f} s, Iz {Iz:.4f} kg m^2')
     else:
         # Treat the car as two point masses, one on each axle: I = mr^2
@@ -57,5 +58,5 @@ def run(args) -> None:
 
     update_yaml(car_config_dir(args.car) / 'car_model.yaml', {
         'm': round(m, 3), 'lf': round(lf, 4), 'lr': round(lr, 4), 'wheelbase': wheelbase,
-        'width_m': width, 'h_cg': round(h_cg, 4), 'Iz': round(Iz, 5),
+        'width_m': width, 'length_m': length, 'h_cg': round(h_cg, 4), 'Iz': round(Iz, 5),
     })
