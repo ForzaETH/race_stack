@@ -43,7 +43,7 @@ overtake_planner:
       gt_eq<>: [1]
   max_speed_uncertainty:
     type: double
-    default_value: 0.1
+    default_value: 0.15
     description: "Ignore a learned opponent lap if its typical speed uncertainty (std) is more than this fraction of their speed"
     read_only: true
     validation:

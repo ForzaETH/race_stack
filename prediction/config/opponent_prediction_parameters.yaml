@@ -8,7 +8,7 @@ opponent_prediction:
       gt<>: [0.0]
   vs_noise_std:
     type: double
-    default_value: 0.15
+    default_value: 0.08
     description: "Speed noise of the GP samples (centred speed, uncorrelated part) (std) [m/s]. Tuned with the lap-deviation prior in gp.py"
     read_only: true
     validation:
