@@ -29,7 +29,7 @@ joy_teleop:
       axis_mappings:
         drive-speed:
           axis: 1
-          scale: 10.0  # [motor] full stick = forward speed limit
+          scale: 5.0  # [motor] full stick = safe forward limit
           offset: 0.0
         drive-steering_angle:
           axis: 3
