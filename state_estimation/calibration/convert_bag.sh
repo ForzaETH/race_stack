@@ -20,6 +20,7 @@ if [ ! -f "$dst" ]; then
   mkdir -p "$dst_dir"
   rosbags-convert --src "$src" --dst "$dst" || { rm -f "$dst"; exit 1; }
   echo "converted to $dst"
+  converted=1
 fi
 
 # messages per topic of the ROS1 bag, and whether the ROS2 bag (if still there) has exactly the same
@@ -50,7 +51,11 @@ PY
 echo "ROS1 bag messages:"
 grep -v '^ros2:' <<< "$counts"
 case $(sed -n 's/^ros2: //p' <<< "$counts") in
-  match) rm -rf "$src" && echo "every message is in the ROS1 bag, deleted the ROS2 bag $src" ;;
+  match) if [ -n "$converted" ]; then
+           rm -rf "$src" && echo "every message is in the ROS1 bag, deleted the ROS2 bag $src"
+         else
+           echo "$dst predates this run, kept the ROS2 bag $src (delete $dst_dir and rerun to reconvert)"
+         fi ;;
   absent) ;;
   *) echo "WARNING: the ROS1 bag differs from the ROS2 bag ($(sed -n 's/^ros2: //p' <<< "$counts")), kept both.
 Delete $dst_dir and run this script again to reconvert." >&2

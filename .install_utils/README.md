@@ -66,7 +66,8 @@ cat /sys/bus/usb/devices/*/power/control                   # on for the RealSens
 
 Set `CAMERA_MODEL` (`d435`, `d436` or `d455`) in `.env` and recreate the
 container. It selects `stack_master/config/camera/<model>_config.yaml` and the
-VIO calibration; when unset, the bringup falls back to the D435 config.
+VIO calibration; when unset, `docker-compose.yaml` defaults it to `d436`, so
+D435 users must set `CAMERA_MODEL=d435`.
 
 Plug the camera into a USB 3 port (blue). librealsense will open depth/RGB/IR
 streams on USB 2, but isochronous bandwidth reservation for multiple streams

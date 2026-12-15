@@ -9,6 +9,10 @@ topics=(/camera/camera/infra1/image_rect_raw /camera/camera/infra2/image_rect_ra
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 out=$repo/bags/${1:-calib_$(date +%m%d_%H%M)}
+# the Kalibr folder is <name>_kalibr and the printed commands are not quoted, so keep names plain
+name=$(basename "$out")
+[[ $name =~ ^[A-Za-z0-9_.-]+$ && $name != *_kalibr ]] \
+  || { echo "bag name '$name': use only letters, digits, _ . - and do not end it in _kalibr" >&2; exit 1; }
 if [ -e "$out" ] || [ -e "${out}_kalibr" ]; then
   read -r -p "$out already exists, overwrite? [y/N] " ans
   [[ $ans == [yY] ]] || exit 1
