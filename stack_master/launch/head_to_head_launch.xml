@@ -1,20 +1,21 @@
 <launch>
-    <arg name="racecar_version" default="NUC2" />
+    <arg name="racecar_version" default="$(env RACECAR_VERSION)" />
     <arg name="overtake_mode" default="spliner" />
-    <!--  spliner / overtake_planner (graph_based / frenet / predictive_spliner planners are not ported to ROS2) -->
-    <arg name="ctrl_algo" default="MAP"/>
+    <!--  spliner / overtake_planner (graph_based / frenet / predictive_spliner planners are not
+    ported to ROS2) -->
+    <arg name="ctrl_algo" default="MAP" />
     <!-- MAP / PP -->
     <arg name="measure" default="False" />
 
     <!-- launch controller manager -->
     <include file="$(find-pkg-share controller)/launch/controller_launch.xml">
-        <arg name="mode" value="$(var ctrl_algo)"/>
+        <arg name="mode" value="$(var ctrl_algo)" />
     </include>
 
     <!-- launch state machine -->
     <include file="$(find-pkg-share state_machine)/launch/state_machine_launch.xml">
-        <arg name="mode" value="head_to_head"/>
-        <arg name="overtake_mode" value="$(var overtake_mode)"/>
+        <arg name="mode" value="head_to_head" />
+        <arg name="overtake_mode" value="$(var overtake_mode)" />
     </include>
 
     <!-- SPLINE PLANNER-->
@@ -32,21 +33,27 @@
     </group>
 
     <!-- PERCEPTION -->
-    <let name="perception_params" value="$(find-pkg-share stack_master)/config/perception_params.yaml" />
-    <let name="perception_params" value="$(find-pkg-share stack_master)/config/SIM/perception_params.yaml"
+    <let name="perception_params"
+        value="$(find-pkg-share stack_master)/config/perception_params.yaml" />
+    <let name="perception_params"
+        value="$(find-pkg-share stack_master)/config/SIM/perception_params.yaml"
         if="$(eval '\'$(var racecar_version)\' == \'SIM\'')" />
     <include file="$(find-pkg-share perception)/launch/perception_launch.xml">
         <arg name="param_file" value="$(var perception_params)" />
     </include>
 
-    <!-- LOCAL PLANNER (overtake_planner publishes like the spliner, so the local planner merges it the same way) -->
+    <!-- LOCAL PLANNER (overtake_planner publishes like the spliner, so the local planner merges it
+    the same way) -->
     <let name="lp_ot_planner" value="$(var overtake_mode)" />
-    <let name="lp_ot_planner" value="spliner" if="$(eval '\'$(var overtake_mode)\' == \'overtake_planner\'')" />
+    <let name="lp_ot_planner" value="spliner"
+        if="$(eval '\'$(var overtake_mode)\' == \'overtake_planner\'')" />
     <let name="lp_splini_ttl" value="2.0" />
-    <let name="lp_splini_ttl" value="0.3" if="$(eval '\'$(var overtake_mode)\' == \'overtake_planner\'')" />   <!-- abort = drop the plan fast -->
+    <let name="lp_splini_ttl" value="0.3"
+        if="$(eval '\'$(var overtake_mode)\' == \'overtake_planner\'')" />   <!-- abort = drop the plan
+    fast -->
     <include file="$(find-pkg-share local_planner)/launch/local_planner_launch.xml">
-        <arg name="ot_planner" value="$(var lp_ot_planner)"/>
-        <arg name="splini_ttl" value="$(var lp_splini_ttl)"/>
+        <arg name="ot_planner" value="$(var lp_ot_planner)" />
+        <arg name="splini_ttl" value="$(var lp_splini_ttl)" />
     </include>
 
 

@@ -51,8 +51,8 @@ jerk_max: 50.0
 
 # nonlinear constraint
 # numbers are too high because the approximation severely underestimates the actual values
-alat_max: 5.0  #12 maximum lateral force [m/s^1]
-alat_max_start: 10.0  #12 maximum lateral force at the start mode [m/s^1]
+alat_max: 15.0  #12 maximum lateral force [m/s^1]
+alat_max_start: 15.0  #12 maximum lateral force at the start mode [m/s^1]
 
 #####################
 # Cost Flags #

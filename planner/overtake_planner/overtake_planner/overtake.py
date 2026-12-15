@@ -125,8 +125,8 @@ def raceline_plan(
         - line_s, line_v: the scaled raceline's positions [m] and speed [m/s]
         - duration: how far ahead to plan [s]
     """
-    # Upper bound to cover the duration
-    distance = max(v_now, line_v.max()) * duration
+    # Upper bound to cover the duration. At least 0.1 m/s, the slowest follow_speeds goes: when we stand still
+    distance = max(v_now, line_v.max(), 0.1) * duration
     s = s_now + np.arange(0.0, distance + ds, ds)
     v_line = np.interp(s, line_s, line_v, period=track_length)
 

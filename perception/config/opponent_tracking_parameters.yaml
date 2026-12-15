@@ -122,7 +122,7 @@ opponent_tracking:
       gt<>: [0]
   moving_min_speed:
     type: double
-    default_value: 0.8
+    default_value: 0.5
     description: "A track becomes MOVING when it moves forward along the track faster than this (only while ahead of us) [m/s]"
     read_only: true
     validation:

@@ -28,9 +28,9 @@ controller:
 
     ## Trailing Controller Parameters
     allow_accel_trailing: False
-    trailing_mode: True #True = Distance, False = Time
+    trailing_mode: False #True = Distance, False = Time
     prioritize_dyn: True
-    trailing_gap: 1.5 # Distance in meters or gap in seconds, depending on mode
+    trailing_gap: 0.5 # Distance in meters or gap in seconds, depending on mode
     trailing_p_gain: 1
     trailing_i_gain: 0.000
     trailing_d_gain: 0.2

@@ -30,7 +30,8 @@ def track_ahead(
     line_kappa: np.ndarray,
     d_left: np.ndarray,
     d_right: np.ndarray,
-    track_length: float
+    track_length: float,
+    wall: float
 ) -> Track:
     """
     Cut the next length metres into slices of ds metres.
@@ -39,7 +40,7 @@ def track_ahead(
         - d_left, d_right: distance from the raceline to the walls [m]
     """
     # The raceline is computed using a safety margin to the walls; we also stick to that margin
-    wall = min(d_left.min(), d_right.min())
+    wall = min(wall, d_left.min(), d_right.min())
 
     s = s_now + np.arange(0.0, length + ds, ds)
     return Track(s=s,
@@ -123,7 +124,7 @@ def step_is_clear(t: float, time: float, s: float, ds: float, d: float, d_next: 
 
 
 # Cut the track into a grid
-D_GRID = np.arange(-15, 16) * 0.2       # Offset from the raceline [m]
+D_GRID = np.arange(-15, 16) * 0.1      # Offset from the raceline [m]
 PACE_GRID = np.arange(5, 12) * 0.1      # Speed as a fraction of the raceline's speed
 LATE_GRID = np.arange(-20, 41) * 0.1    # How long after the opponent we reach a slice [s]
 
@@ -173,7 +174,7 @@ def search(s, kappa, d_min, d_max, v_line, d_now, v_now, limits, box):
             same_pace = ((v * v_line[i + 1] / v_line[i])**2 - v**2) / (2 * ds)
             accels = (-limits.brake, -limits.brake / 2, same_pace, limits.accel)
 
-            for a_next in range(max(a - 2, 0), min(a + 3, len(D_GRID))):
+            for a_next in range(max(a - 4, 0), min(a + 5, len(D_GRID))):
                 d_next = D_GRID[a_next]
                 if not d_min[i + 1] <= d_next <= d_max[i + 1]:
                     continue
@@ -297,7 +298,7 @@ def choose_rules(s: np.ndarray, t: np.ndarray, d: np.ndarray, v: np.ndarray, box
 
 
 # Seconds we give up for smoother steering
-SMOOTHNESS = 0.1
+SMOOTHNESS = 0.5
 
 # Seconds it costs to cut 1 m into the box
 CUT_PRICE = 20.0
@@ -425,9 +426,11 @@ def find_pass(s_now: float, d_now: float, heading_now: float, v_now: float, oppo
     """
     # Look as far ahead as we would get on the raceline
     on_raceline = raceline_plan(s_now, v_now, raceline.s, raceline.v, raceline.length, limits, p.plan_duration)
-    distance = on_raceline.s[-1] - s_now
-    coarse, fine = (track_ahead(s_now, distance, ds, raceline.s, raceline.kappa,
-                                raceline.d_left, raceline.d_right, raceline.length) for ds in (1.0, 0.25))
+    one_lap = raceline.length - v_now * p.solve_time - 1.0
+    distance = min(on_raceline.s[-1] - s_now, one_lap)
+    coarse, fine = (track_ahead(s_now, distance, ds, raceline.s, raceline.kappa, raceline.d_left,
+                    raceline.d_right, raceline.length, ego.width / 2 + p.margin_wall) for ds in (1.0, 0.25))
+
     v_coarse, v_fine = (np.interp(track.s, raceline.s, raceline.v, period=raceline.length) for track in (coarse, fine))
 
     box = opponent_box(s_now, opponent, raceline.length, ego, p)

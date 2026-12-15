@@ -40,7 +40,8 @@ class OvertakePlannerNode(Node):
         self.create_subscription(WpntArray, "/global_waypoints_scaled", self.scaled_raceline_cb, LATCHED_QOS)
 
         # State of ego and opponent
-        self.ego: tuple[float, float, float, float] | None = None               # s [m], d [m], speed [m/s], heading [rad]
+        # s [m], d [m], speed [m/s], heading [rad]
+        self.ego: tuple[float, float, float, float] | None = None
         self.ego_time = 0.0                                                     # when we were there [s]
         self.opp_seen: tuple[float, float] | None = None                        # s [m], time of the detection [s]
         self.opp_lap: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None   # s, d, v learned by the GP
@@ -56,6 +57,7 @@ class OvertakePlannerNode(Node):
         self.attack_d: np.ndarray | None = None
         self.attack_v: np.ndarray | None = None
         self.attack_end = 0.0   # where this line is back on the raceline [m]
+        self.attack_s = 0.0  # where we are on this line [m]
         self.plan_pub = self.create_publisher(OTWpntArray, "/planner/avoidance/otwpnts", 10)
         self.marker_pub = self.create_publisher(MarkerArray, "/planner/avoidance/markers", 10)
 
@@ -184,7 +186,7 @@ class OvertakePlannerNode(Node):
 
         if self.attacking:
             # Successful pass if we are a car length + margin ahead, and have driven our line to its end
-            line_done = (s - self.attack_end) % self.track_length < self.track_length / 2
+            line_done = self.line_left() == 0.0
             if gap < -car_length - p.margin_length and line_done:
                 self.stop("ATTACK SUCCESSFUL!")
                 return
@@ -207,8 +209,23 @@ class OvertakePlannerNode(Node):
         if not self.attacking and not (clear and passes):
             # It takes a moment: plan from where both cars will be by then
             s_then = (s + v_along * p.solve_time) % self.track_length
-            opponent = predict_opponent(s_seen, age + p.solve_time, *self.opp_lap, self.track_length, 2 * p.plan_duration)
-            found = find_pass(s_then, d, heading, v, opponent, self.line, self.ego_car, self.limits, self.max_curvature, p)
+            opponent = predict_opponent(
+                s_seen,
+                age + p.solve_time,
+                *self.opp_lap,
+                self.track_length,
+                2 * p.plan_duration)
+            found = find_pass(
+                s_then,
+                d,
+                heading,
+                v,
+                opponent,
+                self.line,
+                self.ego_car,
+                self.limits,
+                self.max_curvature,
+                p)
             if found is None:
                 return
             self.choose_line(found)
@@ -247,16 +264,23 @@ class OvertakePlannerNode(Node):
         """Attack on the raceline, or on the line that was found. After its end we continue on the raceline."""
         assert self.ego is not None
         self.attack_d, self.attack_v = np.zeros_like(self.line_s), self.line_v.copy()
-        self.attack_end = self.ego[0]
+        self.attack_s = self.attack_end = self.ego[0]
         if found is not None:
-            self.attack_end = found.s[-1]
             # The line starts a bit ahead of us: until there, keep the offset and speed it starts with
             s = self.ego[0]
             line_s = (found.s[0] - s) % self.track_length + found.s - found.s[0]    # from us to each point of the line
             ahead = (self.line_s - s) % self.track_length                           # from us to each waypoint
             on_line = ahead <= line_s[-1]
+            self.attack_end = s + line_s[-1]
             self.attack_d[on_line] = np.interp(ahead[on_line], line_s, found.d)
             self.attack_v[on_line] = np.interp(ahead[on_line], line_s, found.v)
+
+    def line_left(self) -> float:
+        """How far it is to the end of the attack line [m], 0 once we are past it."""
+        assert self.ego is not None
+        half_lap = self.track_length / 2
+        self.attack_s += (self.ego[0] - self.attack_s + half_lap) % self.track_length - half_lap
+        return max(self.attack_end - self.attack_s, 0.0)
 
     def plan_along(self, speeds: np.ndarray) -> Trajectory:
         """
@@ -268,17 +292,15 @@ class OvertakePlannerNode(Node):
         duration = self.params.plan_duration
         plan = raceline_plan(s, v, self.line_s, speeds, self.track_length, self.limits, 2 * duration)
         plan.d = np.interp(plan.s, self.line_s, self.attack_d, period=self.track_length)
+        left = self.line_left()
+        plan.d[plan.s >= s + left] = 0.0
 
         # Off the raceline our path is longer or shorter: same formula as in drive_step
         kappa = np.interp(plan.s, self.line_s, self.line.kappa, period=self.track_length)
         path = np.hypot(np.diff(plan.s) * (1 - kappa * plan.d)[:-1], np.diff(plan.d))
         plan.t = travel_time(np.append(0.0, np.cumsum(path)), plan.v)
-
-        # What is left of the line [m]. More than half a lap: we are already past its end
-        left = (self.attack_end - s) % self.track_length
-        if left > self.track_length / 2:
-            left = 0.0
         keep = (plan.t <= duration) | (plan.s <= s + left)
+
         return Trajectory(plan.t[keep], plan.s[keep], plan.d[keep], plan.v[keep])
 
     def tuck_in_plan(self, opponent: Trajectory, gap: float) -> tuple[Trajectory, bool]:
@@ -312,7 +334,9 @@ class OvertakePlannerNode(Node):
     def to_msg(self, plan: Trajectory) -> OTWpntArray:
         """The plan as waypoints: the raceline's, moved sideways and at the planned speeds."""
         step = self.line_s[1] - self.line_s[0]
-        numbers = np.arange(int(plan.s[0] / step), int(plan.s[-1] / step) + 1)
+        first = int(plan.s[0] / step)
+        last = max(int(plan.s[-1] / step), first + 1)   # at least 2 waypoints, for the slopes
+        numbers = np.arange(first, last + 1)
         offsets, speeds = (np.interp(numbers * step, plan.s, x) for x in (plan.d, plan.v))
         slopes = np.gradient(offsets, step)     # metres sideways per metre of raceline
 
