@@ -20,6 +20,8 @@ class Track:
     kappa: np.ndarray   # curvature of the raceline [1/m], > 0 => left turn
     d_min: np.ndarray   # how far right of the raceline is driveable [m]
     d_max: np.ndarray   # how far left [m]
+    nose_min: np.ndarray    # the same for the corners of our nose, when the rear axle is at this slice [m]
+    nose_max: np.ndarray
 
 
 def track_ahead(
@@ -31,7 +33,8 @@ def track_ahead(
     d_left: np.ndarray,
     d_right: np.ndarray,
     track_length: float,
-    wall: float
+    ego: EgoCar,
+    margin_wall: float
 ) -> Track:
     """
     Cut the next length metres into slices of ds metres.
@@ -39,14 +42,20 @@ def track_ahead(
         - line_s, line_kappa: the raceline's positions [m] and curvature [1/m]
         - d_left, d_right: distance from the raceline to the walls [m]
     """
-    # The raceline is computed using a safety margin to the walls; we also stick to that margin
-    wall = min(wall, d_left.min(), d_right.min())
+    # Never ask for more room than the raceline itself has
+    margin = min(margin_wall, d_left.min() - ego.width / 2, d_right.min() - ego.width / 2)
 
     s = s_now + np.arange(0.0, length + ds, ds)
-    return Track(s=s,
-                 kappa=np.interp(s, line_s, line_kappa, period=track_length),
-                 d_min=wall - np.interp(s, line_s, d_right, period=track_length),
-                 d_max=np.interp(s, line_s, d_left, period=track_length) - wall)
+    kappa = np.interp(s, line_s, line_kappa, period=track_length)
+    left, right = (np.interp(s, line_s, d, period=track_length) - margin for d in (d_left, d_right))
+
+    # Where the nose is, the raceline has already turned away from straight ahead: by kappa * nose^2 / 2
+    nose = (ego.wheelbase + ego.length) / 2
+    turned = kappa * nose**2 / 2
+    nose_left, nose_right = (np.interp(s + nose, line_s, d, period=track_length) - margin for d in (d_left, d_right))
+    return Track(s=s, kappa=kappa,
+                 d_min=ego.width / 2 - right, d_max=left - ego.width / 2,
+                 nose_min=turned - nose_right, nose_max=turned + nose_left)
 
 
 @njit(cache=True)
@@ -357,6 +366,12 @@ def smooth_line(
     # Constraints: stay on the track and within the car's limits (same as in drive_step)
     tolerance = 1.03
     opti.subject_to(opti.bounded(track.d_min[1:], d[1:], track.d_max[1:]))
+
+    # The nose swings out when we drive at an angle: keep its corners off the walls too
+    nose = d + (ego.wheelbase + ego.length) / 2 * ca.sin(heading)
+    half_width = ego.width / 2 * ca.cos(heading)
+    opti.subject_to(nose[1:] - half_width[1:] >= track.nose_min[1:])
+    opti.subject_to(nose[1:] + half_width[1:] <= track.nose_max[1:])
     opti.subject_to(opti.bounded(-max_curvature, curvature, max_curvature))
     opti.subject_to(opti.bounded(-1.0, heading, 1.0))
     opti.subject_to(opti.bounded(0.1, v, tolerance * limits.speed))
@@ -429,7 +444,7 @@ def find_pass(s_now: float, d_now: float, heading_now: float, v_now: float, oppo
     one_lap = raceline.length - v_now * p.solve_time - 1.0
     distance = min(on_raceline.s[-1] - s_now, one_lap)
     coarse, fine = (track_ahead(s_now, distance, ds, raceline.s, raceline.kappa, raceline.d_left,
-                    raceline.d_right, raceline.length, ego.width / 2 + p.margin_wall) for ds in (1.0, 0.25))
+                    raceline.d_right, raceline.length, ego, p.margin_wall) for ds in (1.0, 0.25))
 
     v_coarse, v_fine = (np.interp(track.s, raceline.s, raceline.v, period=raceline.length) for track in (coarse, fine))
 
@@ -441,7 +456,7 @@ def find_pass(s_now: float, d_now: float, heading_now: float, v_now: float, oppo
 
     # Smooth it, up to where the pass is over
     keep = fine.s <= line.s[-1] + 1e-6
-    fine = Track(fine.s[keep], fine.kappa[keep], fine.d_min[keep], fine.d_max[keep])
+    fine = Track(*(x[keep] for x in (fine.s, fine.kappa, fine.d_min, fine.d_max, fine.nose_min, fine.nose_max)))
     v_fine = v_fine[keep]
     for _ in range(3):
         result = smooth_line(fine, line, v_fine[-1], heading_now, box, ego, limits, max_curvature)
