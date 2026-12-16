@@ -1,0 +1,55 @@
+# VESC driver, ackermann_to_vesc, vesc_to_odom and actuation_manager.
+# null = measured or computed per car by car_setup (step in brackets); everything else is the same on every car.
+/**:
+  ros__parameters:
+    # erpm (electrical rpm) = speed_to_erpm_gain * speed (m/s) + speed_to_erpm_offset
+    speed_to_erpm_gain: null  # [motor] from the specs, [servo] measured
+    speed_to_erpm_offset: 0.0
+    # servo value (0 to 1) = steering_angle_to_servo_gain * steering angle (rad) + steering_angle_to_servo_offset
+    steering_angle_to_servo_gain: null  # [servo]
+    steering_angle_to_servo_offset: null  # [servo] straight
+    port: /dev/sensors/vesc
+    duty_cycle_min: 0.0
+    duty_cycle_max: 0.0
+    current_min: 0.0
+    current_max: null  # [motor] lower of motor and VESC rating
+    brake_min: -20000.0
+    brake_max: 200000.0
+    speed_min: null  # [motor] erpm the motor can reach on a full battery
+    speed_max: null  # [motor]
+    position_min: 0.0
+    position_max: 0.0
+    servo_min: null  # [servo] end stop
+    servo_max: null  # [servo] end stop
+ackermann_to_vesc_node:
+  ros__parameters:
+    ackermann_input_topic: ackermann_cmd_applied
+    motor_output_topic: commands/motor/speed
+    servo_output_topic: commands/servo/position
+actuation_manager:
+  ros__parameters:
+    speed_min: null  # [motor] reverse limit, m/s
+    speed_max: null  # [motor] forward limit, m/s
+    max_acceleration: null  # [motor]
+    max_deceleration: null  # [motor]
+    steering_min: null  # [servo] right lock, rad
+    steering_max: null  # [servo] left lock, rad
+    max_steering_rate: null  # [servo] measured from a steering step
+    output_rate: 75.0
+    command_timeout: 0.2
+    joy_timeout: 0.2
+    human_deadman_button: 4
+    autonomous_deadman_button: 5
+vesc_driver_node:
+  ros__parameters:
+    # Stop and centre if either final actuator stream becomes stale.
+    command_timeout: 0.2
+    # IMU polling period in seconds (0.005 = 200Hz); telemetry stays at 50Hz.
+    imu_poll_period: 0.005
+vesc_to_odom_node:
+  ros__parameters:
+    odom_frame: odom
+    base_frame: base_link
+    # publish odom to base link tf
+    publish_tf: false
+    use_servo_cmd_to_calc_angular_velocity: true

@@ -13,6 +13,13 @@
   <exec_depend>forza_config</exec_depend>
   <exec_depend>stack_master</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>vesc_msgs</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-ruamel.yaml</exec_depend>
+  <exec_depend>urg_node</exec_depend>
+  <exec_depend>vesc_driver</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 

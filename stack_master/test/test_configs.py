@@ -24,7 +24,12 @@ SCHEMAS = {
     '*/time_optimal_mpc_dyn_params.yaml': mpc_config.TOMPCConfigDyn,
 }
 
-CASES = [(path, schema) for pattern, schema in SCHEMAS.items() for path in sorted(CONFIG_DIR.glob(pattern))]
+
+def configs(pattern):
+    return [p for p in sorted(CONFIG_DIR.glob(pattern)) if p.relative_to(CONFIG_DIR).parts[0] != 'TEMPLATE']
+
+
+CASES = [(path, schema) for pattern, schema in SCHEMAS.items() for path in configs(pattern)]
 
 
 def test_configs_found():
@@ -36,14 +41,14 @@ def test_config_validates(path, schema):
     load_model(schema, path)
 
 
-@pytest.mark.parametrize('path', sorted(CONFIG_DIR.glob('*/car_model.yaml')), ids=lambda p: p.parent.name)
+@pytest.mark.parametrize('path', configs('*/car_model.yaml'), ids=lambda p: p.parent.name)
 def test_wheelbase_is_lf_plus_lr(path):
     car = load_model(CarConfig, path)
     assert car.wheelbase == pytest.approx(car.lf + car.lr)
 
 
 # the MPC must not plan steering angles that actuation_manager clips away
-MPC_STEERING = [path for path in sorted(CONFIG_DIR.glob('*/*_mpc_params.yaml')) if (path.parent / 'vesc.yaml').exists()]
+MPC_STEERING = [path for path in configs('*/*_mpc_params.yaml') if (path.parent / 'vesc.yaml').exists()]
 
 
 @pytest.mark.parametrize('path', MPC_STEERING, ids=[str(path.relative_to(CONFIG_DIR)) for path in MPC_STEERING])
@@ -56,7 +61,7 @@ def test_mpc_steering_matches_vesc(path):
 
 
 # actuation_manager speed limits stay within the VESC erpm limits, converted with the same speed_to_erpm mapping
-VESC = sorted(CONFIG_DIR.glob('*/vesc.yaml'))
+VESC = configs('*/vesc.yaml')
 
 
 @pytest.mark.parametrize('path', VESC, ids=lambda p: p.parent.name)

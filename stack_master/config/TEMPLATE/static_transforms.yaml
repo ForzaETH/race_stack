@@ -1,0 +1,8 @@
+# Static transforms: where the sensors sit relative to base_link. Fill in by hand (CAD or ruler),
+# remeasure after remounting hardware.
+#   base_link: rear axle centre ON THE GROUND, x forward, y left, z up
+#   xyz in METRES (not mm), rpy in radians (or quat as [x, y, z, w] instead of rpy)
+# Add entries for other sensors (e.g. a camera) the same way, with their parent frame.
+transforms:
+  - {parent: base_link, child: laser, xyz: null, rpy: null}
+  - {parent: base_link, child: imu, xyz: null, rpy: null}
