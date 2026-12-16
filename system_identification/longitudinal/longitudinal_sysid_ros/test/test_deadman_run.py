@@ -1,9 +1,12 @@
 from longitudinal_sysid_ros.deadman_run import DeadmanButton, DeadmanRun
 
 
-def make():
+def make(hold_time=0.25):
+    """A run, armed by a release seen before the test starts."""
     # binary fractions, so that the phase boundaries are exact
-    return DeadmanRun(hold_time=0.25, drive_time=1.0, stop_time=2.0)
+    exp = DeadmanRun(hold_time=hold_time, drive_time=1.0, stop_time=2.0)
+    assert step(exp, -1.0, False) is None
+    return exp
 
 
 def step(exp, now, held):
@@ -22,6 +25,15 @@ def run(exp, start, end, deadman):
     for i in range(n + 1):
         command = step(exp, start + i * 0.125, deadman)
     return command
+
+
+def test_a_button_held_at_startup_does_not_start_a_run():
+    exp = DeadmanRun(hold_time=0.25, drive_time=1.0, stop_time=2.0)
+    assert step(exp, 0.0, True) is None
+    assert timed_out(exp, 0.5) is None
+    assert step(exp, 1.0, True) is None
+    assert step(exp, 1.5, False) is None
+    assert step(exp, 2.0, True) == 'hold'
 
 
 def test_waits_for_deadman_then_holds_drives_stops_and_ends():
@@ -103,7 +115,7 @@ def test_a_joystick_timeout_during_the_hold_cancels_and_does_not_arm():
 
 
 def test_without_a_hold_it_drives_at_once():
-    exp = DeadmanRun(hold_time=0.0, drive_time=1.0, stop_time=2.0)
+    exp = make(hold_time=0.0)
     assert step(exp, 0.0, True) == 'drive'
     assert step(exp, 1.0, True) == 'stop'
     assert step(exp, 3.0, True) == 'done'
