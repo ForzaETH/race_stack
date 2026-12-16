@@ -5,3 +5,24 @@ source /home/$USERNAME/ws/install/setup.bash
 alias sauce='source /opt/ros/${ROS_DISTRO}/setup.bash && source /home/${USERNAME}/ws/install/setup.bash && { [ -f /opt/basalt_ws/install/setup.bash ] && source /opt/basalt_ws/install/setup.bash; true; }'
 alias scripz='cd /home/${USERNAME}/ws/src/race_stack/stack_master/scripts'
 alias zenoh='cd /home/${USERNAME}/ws/src/race_stack/stack_master/scripts && ./run_zenoh.sh'
+
+# Send a map from this car to another: send_map [map] <car_name|ip>   (map defaults to latest)
+# Creates or replaces that map in ~/ros2/race_stack/maps on the other car
+send_map() {
+  [[ $# -eq 1 ]] && set -- latest "$1"
+  if [[ $# -ne 2 || ! -d "$MAPS_DIR/$1" ]]; then
+    echo "Usage: send_map [map] <car_name|ip> (map must exist in $MAPS_DIR, default: latest)" >&2
+    return 1
+  fi
+  local host="$2"
+  [[ "$host" != *.* ]] && host="$host.robo.pbl"  # car name -> netbird address
+  echo "Sending $1 to $host"
+  rsync -ah --delete --info=progress2 "$MAPS_DIR/${1%/}" "race_crew@$host:ros2/race_stack/maps/" || {
+    echo "Error: sending $1 to $host failed. Is the car reachable, and is the race_stack at ~/ros2/race_stack?" >&2
+    return 1
+  }
+}
+# Enable tab complete for map names
+_send_map() { [[ $COMP_CWORD -eq 1 ]] && COMPREPLY=($(compgen -W "$(ls "$MAPS_DIR")" -- "$2")); }
+complete -F _send_map send_map
+
