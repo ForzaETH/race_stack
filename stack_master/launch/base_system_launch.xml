@@ -7,6 +7,7 @@
   <arg name="loc_algorithm" default="slam" description="'slam' / 'synpf' to switch localisation algorithm" />
   <arg name="use_vio" default="$(env USE_VIO false)" description="Run RealSense camera + Basalt VIO (set via USE_VIO in .env)" />
   <arg name="viz_flow" default="False" description="Publish /basalt/flow_image with tracked VIO features" />
+  <arg name="extra_vesc_config" default="" description="Optional param file loaded after vesc.yaml by the VESC driver and ackermann_to_vesc" />
 
   <!-- Maps are read straight from $MAPS_DIR (not installed), so edits need no rebuild. -->
   <let name="map_path" value="$(env MAPS_DIR)/$(var map_name)" />
@@ -31,6 +32,7 @@
     <include file="$(find-pkg-share stack_master)/launch/teleop_launch.xml">
       <arg name="racecar_version" value="$(var racecar_version)" />
       <arg name="use_vio" value="$(var use_vio)" />
+      <arg name="extra_vesc_config" value="$(var extra_vesc_config)" />
     </include>
 
     <!-- launch SE -->

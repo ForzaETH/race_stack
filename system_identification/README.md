@@ -136,6 +136,31 @@ The value must be a float (`3.0`, not `3`), between 0 and 14 m/s. It applies fro
 
 The node refuses to run while anything else publishes `/drive`.
 
+## Trigger drive (longitudinal)
+
+Drive by hand with motor and brake current, as in a racing game. Real car only.
+
+While the drive button is held (X on an Xbox pad or a Logitech F710 in X mode, Square on a PlayStation pad), the right trigger (RT / R2) commands motor current: any press starts at `min_current` (10 A, the least that moves the car) and full travel gives `max_current`. The left trigger (LT / L2) commands brake current, from 0 to `max_brake_current`, and wins when both are pressed. With neither, the car coasts at 0 A. The right stick steers, as in manual driving. A press starts driving only with both triggers released. Releasing the drive button hands back to manual driving with the human deadman. Like the current step, it commands the VESC directly, so no `actuation_manager` limits apply while the drive button is held.
+
+1. Stop `base_system`: the launch file runs it itself, for state estimation and the lap analyser.
+2. Check the joystick with `ros2 topic echo /joy`, against `config/trigger_drive.yaml`: `drive_button` is 2 for X on an Xbox pad, set it to 3 for Square on a PlayStation one; `throttle_axis` and `brake_axis` must read +1 released and -1 fully pressed. Rebuild after each edit, unless the workspace is built with `--symlink-install`.
+3. Run:
+   ```shell
+   ros2 launch longitudinal_sysid_ros trigger_drive_launch.xml map_name:=<map>
+   ```
+   With `base_system:=false` it runs only teleop and VIO, like the current step, and needs no map.
+4. Record a bag:
+   ```shell
+   ros2 bag record /sensors/core /sensors/imu/raw /state_estimation/odom /basalt/odom /commands/motor/current /commands/motor/brake /tf /tf_static
+   ```
+5. Tune the maximum between or during drives: the D-pad up and down step `max_current` by 5 A, between `min_current` and 60 A. Or use `rqt_reconfigure`, or:
+   ```shell
+   ros2 param set /trigger_drive max_current 30.0
+   ```
+   `max_current` and `max_brake_current` (at most 60 A each) apply at once; `min_current` stays fixed.
+
+A trigger counts as released until it has been seen released once: joy_linux reports 0, half pressed, until the trigger first moves. If the node dies, the VESC driver commands 0 erpm `command_timeout` after the last command; `trigger_drive.yaml` sets that to 0.05 s.
+
 WIP: the recorded data can then be used to identify a longitudinal longitudinal acceleration limits and even a Pacejka model. 
 
 ## In simulation

@@ -1,0 +1,33 @@
+trigger_drive:
+  ros__parameters:
+    hold_time: 0.1            # [s] servo centred, no motor command after each press: > command_timeout
+                              # below + 0.02 s, so the driver's watchdog on the manual speed commands
+                              # fires before the current
+    min_current: 10.0         # [A] right trigger at its first press: the least current that moves the car
+    max_current: 20.0         # [A] right trigger fully pressed; clipped by current_max in vesc.yaml.
+                              # At most 60 A. Can be changed at runtime, also with the D-pad
+    max_brake_current: 20.0   # [A] left trigger fully pressed. At most 60 A. Can be changed at runtime
+    # joy_linux axes, the same on Xbox and PlayStation pads: check with `ros2 topic echo /joy` that
+    # each trigger reads +1 released and -1 fully pressed
+    throttle_axis: 5          # right trigger
+    brake_axis: 2             # left trigger
+    trigger_deadzone: 0.05    # fraction of the trigger travel ignored
+    max_current_axis: 7       # D-pad up / down: step max_current up / down
+    max_current_step: 5.0     # [A]
+    steering_axis: 3          # right stick, as human_control in joy_teleop.yaml
+    max_steering_angle: 0.34  # [rad] stick fully left; as human_control's scale in joy_teleop.yaml
+    drive_button: 2           # hold to drive with the triggers: X on an Xbox pad (or a Logitech F710
+                              # in X mode). Square on a PlayStation pad is 3
+    joy_timeout: 0.2          # [s]
+
+vesc_driver_node:
+  ros__parameters:
+    # [s] the driver commands 0 erpm this long after the last command, e.g. when trigger_drive dies.
+    # Shorter than in vesc.yaml: nothing else guards the car here.
+    command_timeout: 0.05
+
+ackermann_to_vesc_node:
+  ros__parameters:
+    # manual driving goes through trigger_drive, which drops it while the drive button is held
+    motor_output_topic: /trigger_drive/teleop/speed
+    servo_output_topic: /trigger_drive/teleop/servo

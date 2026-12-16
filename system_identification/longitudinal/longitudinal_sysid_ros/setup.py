@@ -26,6 +26,7 @@ setup(
         'console_scripts': [
             'current_step_node = longitudinal_sysid_ros.current_step_node:main',
             'constant_speed_node = longitudinal_sysid_ros.constant_speed_node:main',
+            'trigger_drive_node = longitudinal_sysid_ros.trigger_drive_node:main',
         ],
     },
 )

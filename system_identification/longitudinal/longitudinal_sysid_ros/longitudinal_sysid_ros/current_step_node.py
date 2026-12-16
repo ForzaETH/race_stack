@@ -8,20 +8,20 @@ the button is pressed, and releasing it brakes at once. After the brake, release
 button again to repeat the experiment. If the node dies, the VESC driver stops the motor
 `command_timeout` after the last command.
 
-Between experiments the car can be driven by hand with the human deadman: the launch file runs the
-usual teleop chain, with `ackermann_to_vesc` publishing on this node's `~/teleop/speed` and
-`~/teleop/servo`, and the node forwards those to the VESC only while no experiment runs.
+Between experiments the car can be driven by hand with the human deadman, through `TeleopGate`.
 """
 import time
 
 import rclpy
 from rclpy.clock import Clock, ClockType
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import Joy
 from std_msgs.msg import Float64
 
 from longitudinal_sysid_ros.deadman_run import DeadmanButton, DeadmanRun
+from longitudinal_sysid_ros.teleop_gate import TeleopGate
 
 
 class CurrentStepNode(Node):
@@ -49,14 +49,10 @@ class CurrentStepNode(Node):
             'stop': self.create_publisher(Float64, '/commands/motor/brake', 1),
         }
         self.values = {'drive': self.params['current'], 'stop': self.params['brake_current']}
-        self.servo_pub = self.create_publisher(Float64, '/commands/servo/position', 1)
-        self.speed_pub = self.create_publisher(Float64, '/commands/motor/speed', 1)
-        self.running = False  # an experiment runs: manual commands are dropped
+        self.teleop = TeleopGate(self)
         self.deadman = DeadmanButton(self.params['deadman_button'], self.params['joy_timeout'])
         self.last_command = None
         self.create_subscription(Joy, '/joy', self.joy_cb, 1)
-        self.create_subscription(Float64, '~/teleop/speed', self.teleop_cb(self.speed_pub), 1)
-        self.create_subscription(Float64, '~/teleop/servo', self.teleop_cb(self.servo_pub), 1)
         # steady time on purpose, never sim time: this drives hardware, and so does the deadman
         # timeout
         self.create_timer(1.0 / 100, self.step, clock=Clock(clock_type=ClockType.STEADY_TIME))
@@ -69,19 +65,8 @@ class CurrentStepNode(Node):
     def joy_cb(self, msg):
         self.deadman.update(time.monotonic(), msg.buttons)
 
-    def teleop_cb(self, pub):
-        def forward(msg):
-            if not self.running:
-                pub.publish(msg)
-        return forward
-
     def step(self):
-        # this node has one publisher there: any other, even from a node with the same name, is not
-        # this node's
-        if self.count_publishers('/commands/motor/speed') > 1:
-            self.get_logger().fatal(
-                "Something else publishes speed commands: stop base_system first")
-            raise SystemExit
+        self.teleop.check_alone()
         now = time.monotonic()
         command = self.experiment.step(now, *self.deadman.state(now))
         if command != self.last_command:
@@ -92,9 +77,11 @@ class CurrentStepNode(Node):
             self.last_command = command
         # after a run the VESC driver sees the current commands end, and holds the car at 0 erpm
         # until manual speed commands arrive
-        self.running = command in ('hold', 'drive', 'stop')
-        if self.running:
-            self.servo_pub.publish(Float64(data=self.params['steering_angle_to_servo_offset']))
+        running = command in ('hold', 'drive', 'stop')
+        self.teleop.open = not running  # manual commands are dropped during an experiment
+        if running:
+            self.teleop.servo_pub.publish(
+                Float64(data=self.params['steering_angle_to_servo_offset']))
         if command in self.pubs:
             self.pubs[command].publish(Float64(data=self.values[command]))
 
@@ -104,7 +91,7 @@ def main():
     node = CurrentStepNode()
     try:
         rclpy.spin(node)
-    except SystemExit:
-        pass
+    except (SystemExit, KeyboardInterrupt, ExternalShutdownException):
+        pass  # SystemExit: the node stops itself; the others: Ctrl-C
     node.destroy_node()
-    rclpy.shutdown()
+    rclpy.try_shutdown()

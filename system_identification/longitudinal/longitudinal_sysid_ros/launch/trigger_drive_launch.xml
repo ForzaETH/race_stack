@@ -1,0 +1,46 @@
+<launch>
+    <!-- Drives the car by hand with motor current: hold the drive button (X / Square), the right trigger for
+         current, the left one for brake, the right stick to steer. Without it, drive by hand as usual with the
+         human deadman. Record a bag meanwhile.
+
+         By default it runs base_system (teleop, state estimation, lap analyser) itself: do NOT run base_system
+         with it. With base_system:=false it runs only teleop and VIO, and needs no map. -->
+    <arg name="racecar_version" default="$(env RACECAR_VERSION)" description="'NUCx'" />
+    <arg name="base_system" default="true" description="Run base_system (needs a map), or only teleop and VIO" />
+    <arg name="map_name" default="latest" description="Map name in $MAPS_DIR, for base_system" />
+    <arg name="floor" default="dubi" description="For base_system" />
+    <arg name="use_vio" default="$(env USE_VIO false)" description="For base_system: run the RealSense camera and VIO" />
+    <arg name="param_file" default="$(find-pkg-share longitudinal_sysid_ros)/config/trigger_drive.yaml" />
+    <let name="car_config" value="$(find-pkg-share stack_master)/config/$(var racecar_version)" />
+
+    <!-- in both cases, param_file overrides the VESC driver's command_timeout with a shorter one, and makes
+         ackermann_to_vesc publish to trigger_drive, which forwards the manual commands only while the drive
+         button is released -->
+    <group if="$(var base_system)">
+        <include file="$(find-pkg-share stack_master)/launch/base_system_launch.xml">
+            <arg name="racecar_version" value="$(var racecar_version)" />
+            <arg name="map_name" value="$(var map_name)" />
+            <arg name="floor" value="$(var floor)" />
+            <arg name="use_vio" value="$(var use_vio)" />
+            <arg name="extra_vesc_config" value="$(var param_file)" />
+        </include>
+    </group>
+
+    <group unless="$(var base_system)">
+        <include file="$(find-pkg-share stack_master)/launch/teleop_launch.xml">
+            <arg name="racecar_version" value="$(var racecar_version)" />
+            <arg name="use_vio" value="true" />
+            <arg name="extra_vesc_config" value="$(var param_file)" />
+        </include>
+        <!-- VIO, for the speed of the car on /basalt/odom. Same as base_system with USE_VIO=true -->
+        <include file="$(find-pkg-share state_estimation)/launch/vio_composed.launch.py">
+            <arg name="racecar_version" value="$(var racecar_version)" />
+        </include>
+    </group>
+
+    <node pkg="longitudinal_sysid_ros" exec="trigger_drive_node" name="trigger_drive" output="screen">
+        <!-- for steering_angle_to_servo_gain and _offset, to steer -->
+        <param from="$(var car_config)/vesc.yaml" />
+        <param from="$(var param_file)" />
+    </node>
+</launch>

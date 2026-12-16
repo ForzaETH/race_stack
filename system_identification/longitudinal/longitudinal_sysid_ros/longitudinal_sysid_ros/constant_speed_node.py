@@ -20,6 +20,7 @@ import rclpy
 from ackermann_msgs.msg import AckermannDriveStamped
 from rcl_interfaces.msg import FloatingPointRange, ParameterDescriptor, SetParametersResult
 from rclpy.clock import Clock, ClockType
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from sensor_msgs.msg import Joy
 
@@ -110,7 +111,7 @@ def main():
     node = ConstantSpeedNode()
     try:
         rclpy.spin(node)
-    except SystemExit:
-        pass
+    except (SystemExit, KeyboardInterrupt, ExternalShutdownException):
+        pass  # SystemExit: the node stops itself; the others: Ctrl-C
     node.destroy_node()
-    rclpy.shutdown()
+    rclpy.try_shutdown()
