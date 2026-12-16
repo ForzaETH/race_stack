@@ -7,8 +7,9 @@ alias sauce='source /opt/ros/${ROS_DISTRO}/setup.bash && source /home/${USERNAME
 alias scripz='cd /home/${USERNAME}/ws/src/race_stack/stack_master/scripts'
 alias zenoh='cd /home/${USERNAME}/ws/src/race_stack/stack_master/scripts && ./run_zenoh.sh'
 
-# Edit maps using pinta directly in NoVNC
+# Edit maps using pinta directly in NoVNC: edit_map [map] [image]   (map defaults to latest)
 edit_map() {
+  [[ $# -eq 0 ]] && set -- latest
   local png="$MAPS_DIR/$1/${2:-$1}.png"
   if [[ -z "$1" || ! -f "$png" ]]; then
     # Warn if the map doesn't exist, try to guess if there is a typo
