@@ -1,10 +1,10 @@
 """Longitudinal experiment: drive by hand with motor and brake current, as in a racing game.
 
-While the drive button is held (X on an Xbox pad, Square on a PlayStation one), the right trigger
-(RT / R2) commands motor current, from
+While the drive button (Square) is held, the right trigger (R2) commands motor current, from
 `min_current` (the least that moves the car) at the first press to `max_current` at full travel,
 and the left trigger brake current, up to `max_brake_current`; the brake wins when both are
-pressed, and with neither the car coasts at 0 A. The right stick steers, as in manual driving.
+pressed, and with neither the car coasts at 0 A. The left stick steers, full stick to full lock
+(`servo_min` / `servo_max` in vesc.yaml).
 
 `max_current` and `max_brake_current` can be changed at runtime, e.g. with rqt_reconfigure or
 `ros2 param set /trigger_drive max_current 30.0`, and apply at once. The D-pad up and down also
@@ -33,7 +33,7 @@ from std_msgs.msg import Float64
 
 from longitudinal_sysid_ros.deadman_run import DeadmanButton, DeadmanRun
 from longitudinal_sysid_ros.teleop_gate import TeleopGate
-from longitudinal_sysid_ros.triggers import DpadPresses, pedal_command, Trigger
+from longitudinal_sysid_ros.triggers import DpadPresses, pedal_command, stick_to_servo, Trigger
 
 
 MAX_CURRENT = 60.0  # [A] the most max_current and max_brake_current can be set to
@@ -58,16 +58,19 @@ class TriggerDriveNode(Node):
             ('trigger_deadzone', 0.05),
             ('max_current_axis', 7),  # D-pad up and down
             ('max_current_step', 5.0),
-            ('steering_axis', 3),
-            ('max_steering_angle', 0.34),
-            ('drive_button', 2),
+            ('steering_axis', 0),  # left stick
+            ('steering_scale', 1.0),
+            ('drive_button', 3),  # Square
             ('joy_timeout', 0.2),
             # from vesc.yaml
             ('steering_angle_to_servo_gain', Parameter.Type.DOUBLE),
             ('steering_angle_to_servo_offset', Parameter.Type.DOUBLE),
+            ('servo_min', Parameter.Type.DOUBLE),
+            ('servo_max', Parameter.Type.DOUBLE),
         ])
         self.params = {param.name: param.value for param in p}
-        for name in ('steering_angle_to_servo_gain', 'steering_angle_to_servo_offset'):
+        for name in ('steering_angle_to_servo_gain', 'steering_angle_to_servo_offset',
+                     'servo_min', 'servo_max'):
             if self.params[name] is None:
                 raise ValueError(f'{name} is not set: pass vesc.yaml')
         if not self.params['min_current'] <= self.params['max_current'] <= MAX_CURRENT:
@@ -96,7 +99,7 @@ class TriggerDriveNode(Node):
         self.get_logger().warn(
             f"Hold button {self.params['drive_button']} and press the right trigger for "
             f"{self.params['min_current']} to {self.params['max_current']} A, the left one for up "
-            f"to {self.params['max_brake_current']} A of brake; steer with the right stick. "
+            f"to {self.params['max_brake_current']} A of brake; steer with the left stick. "
             f"D-pad up / down: max current +/- {self.params['max_current_step']} A. Release the "
             "button to stop. Drive by hand without it with the human deadman.")
 
@@ -147,15 +150,17 @@ class TriggerDriveNode(Node):
         self.teleop.open = not driving  # manual commands are dropped while driving with triggers
         if not driving:
             return
-        angle = 0.0
+        stick = 0.0
         if command == 'drive':
-            angle = self.params['max_steering_angle'] * min(max(self.steering, -1.0), 1.0)
+            stick = self.steering
             kind, value = pedal_command(
                 self.throttle.pressed, self.brake.pressed, self.params['min_current'],
                 self.params['max_current'], self.params['max_brake_current'])
             self.pubs[kind].publish(Float64(data=value))
-        servo = (self.params['steering_angle_to_servo_gain'] * angle
-                 + self.params['steering_angle_to_servo_offset'])
+        servo = stick_to_servo(
+            stick, self.params['steering_angle_to_servo_gain'],
+            self.params['steering_angle_to_servo_offset'], self.params['servo_min'],
+            self.params['servo_max'], self.params['steering_scale'])
         self.teleop.servo_pub.publish(Float64(data=servo))
 
 

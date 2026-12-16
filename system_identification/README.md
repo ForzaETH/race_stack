@@ -140,10 +140,10 @@ The node refuses to run while anything else publishes `/drive`.
 
 Drive by hand with motor and brake current, as in a racing game. Real car only.
 
-While the drive button is held (X on an Xbox pad or a Logitech F710 in X mode, Square on a PlayStation pad), the right trigger (RT / R2) commands motor current: any press starts at `min_current` (10 A, the least that moves the car) and full travel gives `max_current`. The left trigger (LT / L2) commands brake current, from 0 to `max_brake_current`, and wins when both are pressed. With neither, the car coasts at 0 A. The right stick steers, as in manual driving. A press starts driving only with both triggers released. Releasing the drive button hands back to manual driving with the human deadman. Like the current step, it commands the VESC directly, so no `actuation_manager` limits apply while the drive button is held.
+While the drive button (Square) is held, the right trigger (R2) commands motor current: any press starts at `min_current` (10 A, the least that moves the car) and full travel gives `max_current`. The left trigger (L2) commands brake current, from 0 to `max_brake_current`, and wins when both are pressed. With neither, the car coasts at 0 A. The left stick steers, full stick to full lock (`servo_min` / `servo_max` in `vesc.yaml`); `steering_scale` reduces it. A press starts driving only with both triggers released. Releasing the drive button hands back to manual driving with the human deadman. Like the current step, it commands the VESC directly, so no `actuation_manager` limits apply while the drive button is held.
 
 1. Stop `base_system`: the launch file runs it itself, for state estimation and the lap analyser.
-2. Check the joystick with `ros2 topic echo /joy`, against `config/trigger_drive.yaml`: `drive_button` is 2 for X on an Xbox pad, set it to 3 for Square on a PlayStation one; `throttle_axis` and `brake_axis` must read +1 released and -1 fully pressed. Rebuild after each edit, unless the workspace is built with `--symlink-install`.
+2. Check the joystick with `ros2 topic echo /joy`, against `config/trigger_drive.yaml`: `drive_button` (Square) is 3 on a PS4 or PS5 pad; `steering_axis` (left stick) must read +1 fully left; `throttle_axis` and `brake_axis` must read +1 released and -1 fully pressed. Rebuild after each edit, unless the workspace is built with `--symlink-install`.
 3. Run:
    ```shell
    ros2 launch longitudinal_sysid_ros trigger_drive_launch.xml map_name:=<map>

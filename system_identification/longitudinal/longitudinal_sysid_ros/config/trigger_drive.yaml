@@ -7,17 +7,17 @@ trigger_drive:
     max_current: 20.0         # [A] right trigger fully pressed; clipped by current_max in vesc.yaml.
                               # At most 60 A. Can be changed at runtime, also with the D-pad
     max_brake_current: 20.0   # [A] left trigger fully pressed. At most 60 A. Can be changed at runtime
-    # joy_linux axes, the same on Xbox and PlayStation pads: check with `ros2 topic echo /joy` that
-    # each trigger reads +1 released and -1 fully pressed
-    throttle_axis: 5          # right trigger
-    brake_axis: 2             # left trigger
+    # joy_linux axes of a PlayStation pad (PS4, PS5): check with `ros2 topic echo /joy` that each
+    # trigger reads +1 released and -1 fully pressed, and the stick +1 fully left
+    throttle_axis: 5          # R2
+    brake_axis: 2             # L2
     trigger_deadzone: 0.05    # fraction of the trigger travel ignored
     max_current_axis: 7       # D-pad up / down: step max_current up / down
     max_current_step: 5.0     # [A]
-    steering_axis: 3          # right stick, as human_control in joy_teleop.yaml
-    max_steering_angle: 0.34  # [rad] stick fully left; as human_control's scale in joy_teleop.yaml
-    drive_button: 2           # hold to drive with the triggers: X on an Xbox pad (or a Logitech F710
-                              # in X mode). Square on a PlayStation pad is 3
+    steering_axis: 0          # left stick, left / right
+    steering_scale: 1.0       # full stick reaches this fraction of full lock (servo_min / servo_max in
+                              # vesc.yaml)
+    drive_button: 3           # Square: hold to drive with the triggers
     joy_timeout: 0.2          # [s]
 
 vesc_driver_node:

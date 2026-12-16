@@ -1,6 +1,6 @@
 <launch>
-    <!-- Drives the car by hand with motor current: hold the drive button (X / Square), the right trigger for
-         current, the left one for brake, the right stick to steer. Without it, drive by hand as usual with the
+    <!-- Drives the car by hand with motor current: hold the drive button (Square), R2 for current, L2 for
+         brake, the left stick to steer. Without it, drive by hand as usual with the
          human deadman. Record a bag meanwhile.
 
          By default it runs base_system (teleop, state estimation, lap analyser) itself: do NOT run base_system

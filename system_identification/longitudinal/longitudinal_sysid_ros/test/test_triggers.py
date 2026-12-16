@@ -1,4 +1,4 @@
-from longitudinal_sysid_ros.triggers import DpadPresses, pedal_command, Trigger
+from longitudinal_sysid_ros.triggers import DpadPresses, pedal_command, stick_to_servo, Trigger
 
 
 def axes(value, axis=5):
@@ -69,3 +69,21 @@ def test_a_dpad_press_counts_once_while_held():
     assert dpad.update([0.0] * 7 + [-1.0]) == -1
     assert dpad.update([0.0] * 7 + [1.0]) == 1  # straight from down to up
     assert dpad.update([0.0] * 3) == 0  # missing axis: released
+
+
+def test_full_stick_reaches_full_lock_on_each_side():
+    # NUC5: offset 0.57, servo 0.15..0.85, gain > 0: left is servo_max
+    assert stick_to_servo(0.0, 1.131, 0.57, 0.15, 0.85) == 0.57
+    assert abs(stick_to_servo(1.0, 1.131, 0.57, 0.15, 0.85) - 0.85) < 1e-9
+    assert abs(stick_to_servo(-1.0, 1.131, 0.57, 0.15, 0.85) - 0.15) < 1e-9
+    assert abs(stick_to_servo(0.5, 1.131, 0.57, 0.15, 0.85) - 0.71) < 1e-9
+    assert abs(stick_to_servo(2.0, 1.131, 0.57, 0.15, 0.85) - 0.85) < 1e-9  # clipped
+
+
+def test_a_negative_gain_puts_left_on_servo_min():
+    assert abs(stick_to_servo(1.0, -1.1, 0.445, 0.15, 0.85) - 0.15) < 1e-9
+    assert abs(stick_to_servo(-1.0, -1.1, 0.445, 0.15, 0.85) - 0.85) < 1e-9
+
+
+def test_scale_reduces_the_range():
+    assert abs(stick_to_servo(1.0, 1.131, 0.57, 0.15, 0.85, scale=0.5) - 0.71) < 1e-9

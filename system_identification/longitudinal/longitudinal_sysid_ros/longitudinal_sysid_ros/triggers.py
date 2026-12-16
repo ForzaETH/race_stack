@@ -59,3 +59,17 @@ class DpadPresses:
         pressed = direction if direction != self.direction else 0
         self.direction = direction
         return pressed
+
+
+def stick_to_servo(stick, gain, offset, servo_min, servo_max, scale=1.0):
+    """Servo position for a stick at `stick` (-1 fully right, +1 fully left).
+
+    Full stick reaches the servo's full lock on that side, `servo_min` or `servo_max` from
+    vesc.yaml, so the whole steering range of the car is used whatever its limits; `scale` reduces
+    it. `gain` (steering_angle_to_servo_gain) only gives which way is left.
+    """
+    stick = min(max(stick, -1.0), 1.0) * scale
+    left_lock = servo_max if gain > 0.0 else servo_min
+    right_lock = servo_min if gain > 0.0 else servo_max
+    lock = left_lock if stick > 0.0 else right_lock
+    return offset + abs(stick) * (lock - offset)
