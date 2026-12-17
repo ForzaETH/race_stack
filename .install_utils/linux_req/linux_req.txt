@@ -8,6 +8,7 @@ python3-colcon-clean
 apt-utils
 net-tools
 joystick
+pinta
 ros-humble-asio-cmake-module
 ros-humble-diagnostic-updater
 ros-humble-robot-localization
