@@ -8,6 +8,7 @@ python3-colcon-clean
 apt-utils
 net-tools
 joystick
+pinta
 ros-humble-asio-cmake-module
 ros-humble-diagnostic-updater
 ros-humble-robot-localization
@@ -24,6 +25,7 @@ ros-humble-xacro
 ros-humble-nav2-map-server
 ros-humble-nav2-lifecycle-manager
 ros-humble-rmw-zenoh-cpp
+ros-humble-rosbag2-storage-mcap
 ros-humble-rviz2
 python3-tk
 ros-humble-imu-pipeline

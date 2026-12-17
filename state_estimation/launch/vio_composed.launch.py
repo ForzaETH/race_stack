@@ -6,7 +6,7 @@
 # -----------------------------------------------------------------------------
 import launch
 from launch.substitutions import LaunchConfiguration as LaunchConfig
-from launch.substitutions import PathJoinSubstitution, TextSubstitution
+from launch.substitutions import EnvironmentVariable, PathJoinSubstitution, TextSubstitution
 from launch.actions import DeclareLaunchArgument as LaunchArg
 from launch.actions import OpaqueFunction
 from launch.conditions import IfCondition
@@ -35,7 +35,8 @@ def launch_setup(context, *args, **kwargs):
 
     # --- Basalt VIO container ---
     racecar_version = LaunchConfig('racecar_version').perform(context)
-    calib_file_name = f"d435_calib_{racecar_version}.json"
+    camera_model = LaunchConfig('camera_model').perform(context)
+    calib_file_name = f"{camera_model}_calib_{racecar_version}.json"
     config_file_name = "vio_config.json"
 
     common_parameters = {
@@ -128,7 +129,7 @@ def launch_setup(context, *args, **kwargs):
 
 def generate_launch_description():
     """Declare all args, then assemble the VIO stack via OpaqueFunction
-    (needed because racecar_version has to be resolved at runtime to build
+    (needed because racecar_version and camera_model have to be resolved at runtime to build
     the calibration filename)."""
 
     return launch.LaunchDescription([
@@ -139,7 +140,11 @@ def generate_launch_description():
         # --- Basalt / EKF bridge args ---
         LaunchArg('racecar_version',
                   default_value='NUC6',
-                  description='Selects config/d435_calib_<racecar_version>.json'),
+                  description='Selects config/<camera_model>_calib_<racecar_version>.json'),
+        LaunchArg('camera_model',
+                  default_value=EnvironmentVariable('CAMERA_MODEL', default_value='d436'),
+                  description='d435 / d436 / d455 (default d436): selects config/<camera_model>_calib_<racecar_version>.json '
+                              '(set via CAMERA_MODEL in .env)'),
         LaunchArg('left_image_topic',
                   default_value=camera_topic('infra1', 'image_rect_raw'),
                   description='Left infra camera raw image topic'),

@@ -52,6 +52,10 @@ python3 state_estimation/scripts/imu_scale.py bags/<drive> [--gt-bag bags/<gt>] 
   bags within ~0.1 %; a drift of the odom frame while circling (`map->odom yaw drift` in a run's summary) is what is
   left after correction.
 
+### Camera calibration
+The Basalt calibration `config/<camera>_calib_<car>.json` (stereo intrinsics/extrinsics, camera–IMU transform) is made
+with Kalibr from the camera alone, see [calibration/README.md](calibration/README.md).
+
 ## Kalman Filter ##
 
 The Kalman Filter is implemented using the `robot_localization` package published [here](https://github.com/cra-ros-pkg/robot_localization) [see our paper for reference]. 
