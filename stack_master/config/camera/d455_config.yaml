@@ -1,5 +1,5 @@
 # RealSense D400-series config, converted from the original ROS1 XML defaults.
-# Loaded by stack_master/launch/teleop_launch.xml when USE_VIO=true.
+# Loaded by f1tenth_stack bringup_launch.py when USE_VIO=true and CAMERA_MODEL=d455.
 #
 # Node parameter namespace must match: /<camera_name>/<camera_name>
 # (ROS2 convention: the realsense2_camera_node is both named and
@@ -14,7 +14,7 @@ camera:
 
       # --- depth stream ---
       enable_depth: false
-      depth_module.profile: 640x360x30
+      depth_module.depth_profile: 848x480x30
 
       # --- color stream ---
       enable_color: false
@@ -23,8 +23,10 @@ camera:
       # --- infra streams ---
       enable_infra1: true
       enable_infra2: true
-      # infra profile shares depth_module.profile in recent realsense-ros;
-      # set depth_module width/height/fps to control both.
+      # realsense2_camera >= 4.54 sets infra and depth profiles separately
+      # (depth_module.profile is ignored for infra);
+      # must match the resolution in state_estimation/config/d455_calib_*.json
+      depth_module.infra_profile: 848x480x30
 
       # --- imu ---
       enable_gyro: true

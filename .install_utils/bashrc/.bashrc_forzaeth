@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # forzaeth f1tenth extension
 source /opt/ros/$ROS_DISTRO/setup.bash
 source /home/$USERNAME/ws/install/setup.bash
@@ -13,3 +14,49 @@ killros() {
   sudo pkill -KILL -f "$p"            # Then nuclear on what's left
   pgrep -af "$p" -r R,S,D || echo "No ROS processes left, zenoh included."
 }
+# Send a map from this car to another: send_map [map] [user@]<car_name|ip>   (defaults: latest, race_crew)
+# Creates or replaces that map in ~/ros2/race_stack/maps on the other car
+send_map() {
+  [[ $# -eq 1 ]] && set -- latest "$1"
+  if [[ $# -ne 2 || ! -d "$MAPS_DIR/$1" ]]; then
+    echo "Usage: send_map [map] [user@]<car_name|ip> (map must exist in $MAPS_DIR, default: latest)" >&2
+    return 1
+  fi
+  local host="$2"
+  [[ "$host" != *.* ]] && host="$host.robo.pbl"  # car name -> netbird address
+  [[ "$host" != *@* ]] && host="race_crew@$host"
+  echo "Sending $1 to $host"
+  rsync -ah --delete --info=progress2 "$MAPS_DIR/${1%/}" "$host:ros2/race_stack/maps/" || {
+    echo "Error: sending $1 to $host failed. Is the car reachable, and is the race_stack at ~/ros2/race_stack?" >&2
+    return 1
+  }
+}
+# Enable tab complete for map names
+_send_map() { [[ $COMP_CWORD -eq 1 ]] && COMPREPLY=($(compgen -W "$(ls "$MAPS_DIR")" -- "$2")); }
+complete -F _send_map send_map
+
+# Edit maps using pinta directly in NoVNC: edit_map [map] [image]   (map defaults to latest)
+edit_map() {
+  [[ $# -eq 0 ]] && set -- latest
+  local png="$MAPS_DIR/$1/${2:-$1}.png"
+  if [[ -z "$1" || ! -f "$png" ]]; then
+    # Warn if the map doesn't exist, try to guess if there is a typo
+    local dir="$MAPS_DIR" name="$1" guess
+    [[ -n "$1" && -d "$MAPS_DIR/$1" ]] && dir="$MAPS_DIR/$1" name="${2:-$1}"
+    guess=$(ls "$dir" | sed 's/\.png$//' | python3 -c 'import sys, difflib; print(*difflib.get_close_matches(sys.argv[1], sys.stdin.read().split("\n"), 1))' "$name")
+    echo "Error: no map named '$name' in $dir.${guess:+ Did you mean '$guess'?}" >&2
+    return 1
+  fi
+  echo "Opening $png"
+  DISPLAY=:1800 pinta "$png" &>/dev/null
+  local rc=$?
+  if [[ $rc -eq 0 || $rc -eq 130 ]]; then  # 130 = Ctrl+C
+    echo "Closed $png"
+  else
+    echo "Error: map editor failed (exit code $rc)" >&2
+    return $rc
+  fi
+}
+# Enable tab complete for map editing
+_edit_map() { [[ $COMP_CWORD -eq 1 ]] && COMPREPLY=($(compgen -W "$(ls "$MAPS_DIR")" -- "$2")); }
+complete -F _edit_map edit_map

@@ -11,6 +11,10 @@
   <!-- Maps are read straight from $MAPS_DIR (not installed), so edits need no rebuild. -->
   <let name="map_path" value="$(env MAPS_DIR)/$(var map_name)" />
 
+  <!-- Abort right here if the map is missing or incomplete. -->
+  <let name="map_exists" value="$(eval '__import__(\'os\').path.isdir(\'$(var map_path)\') or exec(\'raise RuntimeError(\\\'map_name:=$(var map_name) does not exist in $(env MAPS_DIR)\\\')\')')" />
+  <let name="map_check" value="$(command 'sh -c \'cd $(var map_path); ls $(var map_name).yaml global_waypoints.json speed_scaling.yaml ot_sectors.yaml || { echo Map $(var map_name) is incomplete. Did you run planner_launch.xml? >&amp;2; exit 1; }\'')" />
+
   <!-- launch simulator -->
   <group if="$(var sim)">
     <include file="$(find-pkg-share f1tenth_gym_ros)/launch/gym_bridge_launch.py">
