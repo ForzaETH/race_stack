@@ -13,7 +13,7 @@
 
   <!-- Abort right here if the map is missing or incomplete. -->
   <let name="map_exists" value="$(eval '__import__(\'os\').path.isdir(\'$(var map_path)\') or exec(\'raise RuntimeError(\\\'map_name:=$(var map_name) does not exist in $(env MAPS_DIR)\\\')\')')" />
-  <let name="map_check" value="$(command 'ls $(var map_path)/$(var map_name).yaml $(var map_path)/global_waypoints.json $(var map_path)/speed_scaling.yaml $(var map_path)/ot_sectors.yaml')" />
+  <let name="map_check" value="$(command 'sh -c \'cd $(var map_path); ls $(var map_name).yaml global_waypoints.json speed_scaling.yaml ot_sectors.yaml || { echo Map $(var map_name) is incomplete. Did you run planner_launch.xml? >&amp;2; exit 1; }\'')" />
 
   <!-- launch simulator -->
   <group if="$(var sim)">
