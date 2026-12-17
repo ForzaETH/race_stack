@@ -7,6 +7,13 @@ alias sauce='source /opt/ros/${ROS_DISTRO}/setup.bash && source /home/${USERNAME
 alias scripz='cd /home/${USERNAME}/ws/src/race_stack/stack_master/scripts'
 alias zenoh='cd /home/${USERNAME}/ws/src/race_stack/stack_master/scripts && ./run_zenoh.sh'
 
+# Kill every ROS process in this container
+killros() {
+  local p='^([^ ]*python3[^ ]* )?(/opt/ros/|/opt/[a-z]+_ws/|/home/[^ ]+/ws/(install|build)/|-c from ros2cli)'
+  sudo pkill -INT -f "$p" && sleep 3  # Clean terminate
+  sudo pkill -KILL -f "$p"            # Then nuclear on what's left
+  pgrep -af "$p" -r R,S,D || echo "No ROS processes left, zenoh included."
+}
 # Send a map from this car to another: send_map [map] [user@]<car_name|ip>   (defaults: latest, race_crew)
 # Creates or replaces that map in ~/ros2/race_stack/maps on the other car
 send_map() {
