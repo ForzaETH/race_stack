@@ -86,6 +86,11 @@ env = make(
 
 sim = SimCar(env, car)
 world = sim.world
+# Compile the step now: done on the stack's first drive command instead, it takes seconds in which
+# the bridge publishes nothing. Then back on the start slot, as if never stepped.
+sim.drive(0.0)
+world.step([np.zeros(2, np.float32)])
+world.reset()
 viewer = None
 if viewer_port:
     from viewer import Viewer

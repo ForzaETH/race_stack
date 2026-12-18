@@ -89,11 +89,26 @@ class SimCar:
             raise RuntimeError(f"the sim's '{CHASSIS}' is not a free body")
         self.free_dof = model.jnt_dofadr[joint]
 
+        # a_max, a_min and the speed gains are accelerations of the whole car. Accelerating it also spins
+        # up its wheels and drivetrain (the sim's armature on the wheel joints): at the ground that is
+        # extra mass I / r^2, with r the motors' gear (the wheel radius).
+        self.inertial_mass = car["m"] + sum(self.spin_inertia(i) / model.actuator_gear[i, 0] ** 2
+                                            for i in self.motors)
+        # And the drive pushes against rolling resistance [N] and drivetrain friction (the sim's damping
+        # on the wheel joints) [N per m/s], which braking gets for free
+        if len(self.rolling_resistance) != 1:
+            raise RuntimeError(f"the track has several rolling resistances {self.rolling_resistance}")
+        self.rolling_force = (self.rolling_resistance[0] * env.config.vehicle.rolling_resistance_scale
+                              * car["m"] * 9.81)
+        self.friction_per_speed = sum(
+            model.dof_damping[model.jnt_dofadr[model.actuator_trnid[i, 0]]] / model.actuator_gear[i, 0] ** 2
+            for i in self.motors)
+
         # Speed loop gain per wheel [N per m/s, a ground force since gear = wheel radius]: ours from
         # speed_gain_acc / speed_gain_dec [1/s], the sim's own where those are null
         self.sim_kv = float(model.actuator_gainprm[self.motors[0], 0])
         self.kv_acc, self.kv_dec = (
-            self.sim_kv if car[key] is None else car["m"] * car[key] / 4
+            self.sim_kv if car[key] is None else self.inertial_mass * car[key] / 4
             for key in ("speed_gain_acc", "speed_gain_dec"))
 
         self.set_steering()
@@ -233,18 +248,34 @@ class SimCar:
         def wheel(corner):
             body = find(mujoco.mjtObj.mjOBJ_BODY, f"wheel_{corner}")
             joint = model.body_jntadr[body]  # the wheel's spin joint
-            frame = np.zeros(9)
-            mujoco.mju_quat2Mat(frame, model.body_iquat[body])
-            frame = frame.reshape(3, 3)
-            axis = model.jnt_axis[joint]
-            spin = axis @ frame @ np.diag(model.body_inertia[body]) @ frame.T @ axis
-            return f"{model.body_mass[body]:.3f} kg, spin inertia {spin:.2e} kg m^2"
+            return (f"{model.body_mass[body]:.3f} kg, spin inertia {self.wheel_inertia(joint):.2e} kg m^2 "
+                    f"+ drivetrain {model.dof_armature[model.jnt_dofadr[joint]]:.2e} kg m^2")
 
         parts = (model.body_rootid == self.chassis) & (np.arange(model.nbody) != self.chassis)
         return ([f"suspension, using the sim's per wheel: {axle} {per_axle(corners, spring)}"
                  for axle, corners in AXLES.items()]
                 + [f"mass in the wheels and suspension, using the sim's {model.body_mass[parts].sum():.3f} kg of "
-                   f"m (the chassis gets the rest), each wheel {per_axle(AXLES['front'] + AXLES['rear'], wheel)}"])
+                   f"m (the chassis gets the rest), each wheel {per_axle(AXLES['front'] + AXLES['rear'], wheel)}",
+                   f"wheel and drivetrain inertia, using the sim's: accelerating the car spins them up like "
+                   f"{self.inertial_mass - self.car['m']:.3f} kg more mass (a_max, a_min, speed gains include it)",
+                   f"drivetrain friction, using the sim's wheel joint damping: {self.friction_per_speed:.3f} N per m/s "
+                   f"(a_max and a_min include it, coasting slows down by it)"])
+
+    def wheel_inertia(self, joint) -> float:
+        """Inertia of a wheel about its spin joint [kg m^2]."""
+        model = self.world.model
+        body = model.jnt_bodyid[joint]
+        frame = np.zeros(9)
+        mujoco.mju_quat2Mat(frame, model.body_iquat[body])  # the body's principal axes
+        frame = frame.reshape(3, 3)
+        axis = model.jnt_axis[joint]
+        return float(axis @ frame @ np.diag(model.body_inertia[body]) @ frame.T @ axis)
+
+    def spin_inertia(self, motor) -> float:
+        """What a drive motor spins up [kg m^2]: its wheel, and the drivetrain (the joint's armature)."""
+        model = self.world.model
+        joint = model.actuator_trnid[motor, 0]
+        return self.wheel_inertia(joint) + float(model.dof_armature[model.jnt_dofadr[joint]])
 
     def ground_height(self, point):
         """Height of the track under point: a ray straight down against the terrain heightfield only
@@ -280,14 +311,19 @@ class SimCar:
         """
         Call before each step with the commanded speed. Like the car's speed controller: speeding up
         (speed_gain_acc, at most a_max) or slowing down (speed_gain_dec, at most -a_min), whichever
-        way the car rolls.
+        way the car rolls. The limits are net accelerations of the car on the track, as measured on it:
+        the force also spins up the wheels and drivetrain, and pushes against rolling resistance and
+        drivetrain friction.
         """
         model, car = self.world.model, self.car
         forward = self.forward_speed()
         # standing still: the commanded direction; on a slope, the first 10 ms of rolling corrects it
         direction = np.sign(forward) if abs(forward) > 1e-3 else (np.sign(speed) or 1.0)
         kv = self.kv_acc if (speed - forward) * direction > 0 else self.kv_dec
-        drive, brake = car["m"] * car["a_max"] / 4, car["m"] * -car["a_min"] / 4  # per wheel [N]
+        # per wheel [N]
+        losses = self.rolling_force + self.friction_per_speed * abs(forward)
+        drive = (self.inertial_mass * car["a_max"] + losses) / 4
+        brake = max(0.0, self.inertial_mass * -car["a_min"] - losses) / 4
         # positive force pushes forward: braking while rolling backward pushes forward
         limits = [-brake, drive] if direction > 0 else [-drive, brake]
         for i in self.motors:
@@ -302,7 +338,7 @@ class SimCar:
     def warn(self) -> None:
         """At every start: what in the simulated car is not from car_model.yaml."""
         default = VehicleConfig()
-        sim_gain = f"{4 * self.sim_kv / self.car['m']:.2f} 1/s ({self.sim_kv:g} N per m/s per wheel)"
+        sim_gain = f"{4 * self.sim_kv / self.inertial_mass:.2f} 1/s ({self.sim_kv:g} N per m/s per wheel)"
         not_measured = [f"{key}: null, using the sim's {value}" for key, value in (
             ("track_width_m", f"{default.track_width} m"),
             ("wheel_radius_m", f"{default.wheel_radius} m"),
