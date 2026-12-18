@@ -12,7 +12,8 @@
     ],
     "forwardPorts": [
         21800,
-        8765
+        8765,
+        8900
     ],
     "portsAttributes": {
         "21800": {
@@ -21,6 +22,10 @@
         },
         "8765": {
             "label": "Foxglove",
+            "onAutoForward": "notify"
+        },
+        "8900": {
+            "label": "Roboracer Sim",
             "onAutoForward": "notify"
         }
     },

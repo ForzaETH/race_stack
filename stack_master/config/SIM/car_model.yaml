@@ -25,3 +25,11 @@ tau_steer: 0.0502
 max_steering_angle: 0.4189
 min_radius_curv_m: 0.742 # wheelbase / tan(max_steering_angle)
 max_steering_velocity: 3.2
+
+# Not measured yet: null makes the simulators warn and use their own value
+track_width_m: null # [m] left to right wheel centre
+wheel_radius_m: null # [m]
+speed_gain_acc: null # [1/s] speed loop, speeding up: acceleration per m/s of speed error
+speed_gain_dec: null # [1/s] speed loop, slowing down: deceleration per m/s of speed error
+Ix: null # [kg m^2] roll inertia of the whole car about its CoM
+Iy: null # [kg m^2] pitch inertia of the whole car about its CoM

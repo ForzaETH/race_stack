@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>roboracer_bridge</name>
+  <version>0.0.0</version>
+  <description>Bridge for using the RoboRacer sim (roboracer_sim) in ROS2, a drop-in for
+    f1tenth_gym_ros</description>
+  <maintainer email="contact@forzaeth.ch">Saimaneesh Yeturu</maintainer>
+  <license>MIT</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>ackermann_msgs</exec_depend>
+  <exec_depend>f110_msgs</exec_depend>
+  <exec_depend>stack_master</exec_depend>
+  <exec_depend>forza_config</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <!-- launch file: the same nodes as gym_bridge_launch.py, which also provides the car model
+  (xacro) -->
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>f1tenth_gym_ros</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>nav2_map_server</exec_depend>
+  <exec_depend>nav2_lifecycle_manager</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>xacro</exec_depend>
+
+  <depend>python-transforms3d-pip</depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
