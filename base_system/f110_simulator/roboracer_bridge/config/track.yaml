@@ -1,0 +1,3 @@
+# The 2D maps as RoboRacer sim tracks: map_to_track.py builds the walls this high, and
+# roboracer_server.py makes striking them a collision. Halfway up a wall separates wall from floor.
+wall_height: 0.3 # [m] roughly a tube height, for the 2D lidar to see the walls

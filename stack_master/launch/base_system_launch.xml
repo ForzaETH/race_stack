@@ -4,6 +4,7 @@
   <arg name="floor" default="dubi" />
   <arg name="map_name" default="latest" description="Map name in $MAPS_DIR (race_stack/maps)" />
   <arg name="sim" default="False" description="True/False if you want to run simulation" />
+  <arg name="sim_backend" default="gym" description="Simulator with sim:=True: 'gym' (f1tenth_gym) / 'roboracer' (RoboRacer sim)" />
   <arg name="loc_algorithm" default="slam" description="'slam' / 'synpf' to switch localisation algorithm" />
   <arg name="use_vio" default="$(env USE_VIO false)" description="Run RealSense camera + Basalt VIO (set via USE_VIO in .env)" />
   <arg name="viz_flow" default="False" description="Publish /basalt/flow_image with tracked VIO features" />
@@ -17,7 +18,13 @@
 
   <!-- launch simulator -->
   <group if="$(var sim)">
-    <include file="$(find-pkg-share f1tenth_gym_ros)/launch/gym_bridge_launch.py">
+    <include file="$(find-pkg-share f1tenth_gym_ros)/launch/gym_bridge_launch.py" if="$(eval '\'$(var sim_backend)\' == \'gym\'')">
+      <arg name="map_yaml_path" value="$(var map_path)/$(var map_name).yaml" />
+      <arg name="racecar_version" value="$(var racecar_version)" />
+      <arg name="floor" value="$(var floor)" />
+    </include>
+    <!-- converts the map into a sim track on first use -->
+    <include file="$(find-pkg-share roboracer_bridge)/launch/roboracer_bridge_launch.py" if="$(eval '\'$(var sim_backend)\' == \'roboracer\'')">
       <arg name="map_yaml_path" value="$(var map_path)/$(var map_name).yaml" />
       <arg name="racecar_version" value="$(var racecar_version)" />
       <arg name="floor" value="$(var floor)" />

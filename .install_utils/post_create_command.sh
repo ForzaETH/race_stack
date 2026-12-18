@@ -30,5 +30,8 @@ cd ~/ws &&
         --cmake-args "-DCMAKE_BUILD_TYPE=Release" "-DCMAKE_EXPORT_COMPILE_COMMANDS=On" \
         -Wall -Wextra -Wpedantic --cmake-clean-cache
 
+# setup roboracer_sim
+bash ~/ws/src/race_stack/.install_utils/roboracer_sim_setup.sh || echo "Failed to setup roboracer_sim"
+
 cd ~/ws/src/race_stack &&
     ./.vscode/build.sh Release

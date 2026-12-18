@@ -29,3 +29,7 @@
 	path = controller/forzaeth_mpc
 	url = https://github.com/ForzaETH/forzaeth_mpc.git
 	branch = main
+[submodule "base_system/f110_simulator/roboracer_sim"]
+	path = base_system/f110_simulator/roboracer_sim
+	url = https://github.com/f1tenth/roboracer_sim.git
+	branch = v0.1
